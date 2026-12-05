@@ -41,7 +41,9 @@ import type {
 
 function isUnknownReplayFieldsError(error: unknown): boolean {
   return error instanceof ApiError && error.status === 400 && error.code === 'CHECKOUT_REQUEST_INVALID'
-    && /origin|occurred_at/.test(error.message);
+    // Only an old server's "unknown key" refusal. A new server that rejects a malformed occurred_at
+    // must not be answered by silently resending the sale as a counter sale.
+    && /Unrecognized key/.test(error.message) && /origin|occurred_at/.test(error.message);
 }
 
 type Raw = Record<string, any>;

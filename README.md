@@ -52,6 +52,8 @@ shortfall ([TradingWEB ADR-0001](https://github.com/Jasonatafricanow/TradingWEB/
 If the server refuses it for another reason (for example a price change), the till keeps it as
 `needs_reconcile` instead of letting it fall out of the books. Against an older server that does not
 know the two new fields, the till retries once without them, so sales still sync where stock covers them.
+After upgrading, sales that an older till had parked as oversold go back into the queue and are
+replayed as facts on the next sync; nobody has to press Retry.
 
 ## Hardware abstraction
 

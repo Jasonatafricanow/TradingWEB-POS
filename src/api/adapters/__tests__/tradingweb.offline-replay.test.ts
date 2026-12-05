@@ -55,4 +55,13 @@ describe('offline replay request', () => {
     expect(second).not.toHaveProperty('origin');
     expect(second.idempotency_key).toBe('checkout-offline-1');
   });
+
+  it('does not fall back when a new server rejects a malformed occurred_at', async () => {
+    const fetchMock = vi.mocked(globalThis.fetch)
+      .mockResolvedValueOnce(new Response(JSON.stringify({ error: {
+        code: 'CHECKOUT_REQUEST_INVALID', message: 'occurred_at: Invalid datetime', retryable: false,
+      } }), { status: 400, headers: { 'Content-Type': 'application/json' } }));
+    await expect(source().createOrder(sale, { occurredAt: 'not-a-date' })).rejects.toMatchObject({ code: 'CHECKOUT_REQUEST_INVALID' });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
 });
