@@ -10,6 +10,9 @@ to TradingWEB. The project focuses on three engineering problems:
 It includes a local demo/mock mode, but demo completeness should not be read as proof that
 every live hardware/payment path has been field-validated.
 
+<p align="center"><img src="docs/images/demo-mode.jpg" width="820" alt="TradingWEB POS demo mode: staff PIN, register, cart"></p>
+<p align="center"><sub>Built-in demo mode with its fictional catalog and staff, rendered with Expo web at a phone-sized viewport: staff PIN unlock, register, cart. Layout matches the app; the device build adds scanner/printer adapters.</sub></p>
+
 ## Runtime shape
 
 ```text
