@@ -12,19 +12,12 @@ every live hardware/payment path has been field-validated.
 
 ## Runtime shape
 
-```text
-cashier / scanner / local UI
-          |
-          v
-cart + shift + local pending state
-          |
-          +--> hardware adapters (scanner / receipt / print)
-          |
-          v
-TradingWEB API adapter
-          |
-          v
-server-side order / inventory authority
+```mermaid
+flowchart TB
+  U["cashier / scanner / local UI"] --> L["cart + shift +<br/>local pending state"]
+  L --> HW["hardware adapters<br/>scanner / receipt / print"]
+  L --> A["TradingWEB API adapter<br/>retries carry a client_ref<br/>idempotency key"]
+  A --> S[("server-side order /<br/>inventory authority")]
 ```
 
 ## Offline and retry boundary
