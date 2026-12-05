@@ -53,7 +53,9 @@ If the server refuses it for another reason (for example a price change), the ti
 `needs_reconcile` instead of letting it fall out of the books. Against an older server that does not
 know the two new fields, the till retries once without them, so sales still sync where stock covers them.
 After upgrading, sales that an older till had parked as oversold go back into the queue and are
-replayed as facts on the next sync; nobody has to press Retry.
+replayed as facts on the next sync; nobody has to press Retry. **Upgrade the TradingWEB server first**:
+if the till upgrades before the server, those sales are refused once more and wait in `needs_reconcile`
+for a manual retry each.
 
 ## Hardware abstraction
 

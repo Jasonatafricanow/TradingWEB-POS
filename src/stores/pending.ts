@@ -118,10 +118,11 @@ export function migratePendingState(persisted: unknown, version: number): Pendin
   }
   if (version < 3 && Array.isArray(state.items)) {
     // v3: what v2 parked as `blocked` is re-sorted. Oversold sales go back to `pending`, so the next
-    // sync replays them as offline facts without anyone pressing Retry (an old server refuses once and
-    // they land in needs_reconcile). OPERATOR_MISMATCH goes back to `pending` too: v3 waits for that
-    // cashier instead of parking the sale. Other business refusals become needs_reconcile. Only 401
-    // and integrity failures stay blocked.
+    // sync replays them as offline facts without anyone pressing Retry. Against an old server they are
+    // refused once and land in needs_reconcile, which sync-all skips: ship the server first (TradingWEB
+    // ADR-0001, Rollout). OPERATOR_MISMATCH goes back to `pending` too: v3 waits for that cashier instead
+    // of parking the sale. Other business refusals become needs_reconcile. Only 401 and integrity
+    // failures stay blocked.
     state.items = (state.items as PendingOrder[]).map((item) => {
       if (item.status !== 'blocked' || !isReconcilable(item.lastError)) return item;
       const code = item.lastError?.code;
