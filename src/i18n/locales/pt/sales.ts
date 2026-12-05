@@ -100,6 +100,8 @@ export const ptSales = {
   'cart.edit_line_discount': 'Editar desconto da linha',
   'cart.line_discount': 'Desconto da linha',
   'cart.remove': 'Remover',
+  'checkout.amount_due': 'Valor em falta',
+  'checkout.total_due': 'Total',
   'checkout.remove_payment_title': 'Remover pagamento?',
   'checkout.remove_payment_body': 'Remover o pagamento por {label} no valor de {amount}?',
   'checkout.remove_payment_accessibility': 'Remover pagamento por {label}',

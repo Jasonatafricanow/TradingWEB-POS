@@ -147,7 +147,8 @@ function RootLayoutContent() {
         screenOptions={{
           headerTintColor: colors.text,
           headerTitleStyle: { fontWeight: '700' },
-          headerStyle: { backgroundColor: colors.card },
+          headerStyle: { backgroundColor: colors.bg },
+          headerShadowVisible: false,
           contentStyle: { backgroundColor: colors.bg },
         }}
       >

@@ -194,6 +194,8 @@ export const ptShell = {
   'manager.authorize': 'Autorizar',
   'a11y.loading': 'Carregando',
   'a11y.close': 'Fechar',
+  'a11y.scan': 'Ler código de barras',
+  'a11y.backspace': 'Apagar dígito',
   'a11y.decrement': 'Diminuir valor',
   'a11y.increment': 'Aumentar valor',
   'common.empty': 'Sem dados',

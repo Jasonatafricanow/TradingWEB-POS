@@ -98,6 +98,8 @@ export const enSales = {
   'cart.edit_line_discount': 'Edit line discount',
   'cart.line_discount': 'Line discount',
   'cart.remove': 'Remove',
+  'checkout.amount_due': 'Amount due',
+  'checkout.total_due': 'Total',
   'checkout.remove_payment_title': 'Remove payment?',
   'checkout.remove_payment_body': 'Remove the {label} payment of {amount}?',
   'checkout.remove_payment_accessibility': 'Remove {label} payment',

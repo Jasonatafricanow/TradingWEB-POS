@@ -5,14 +5,16 @@
 
 import { Redirect, useLocalSearchParams, useRouter } from 'expo-router';
 import React, { useMemo, useState } from 'react';
+import { Ionicons } from '@expo/vector-icons';
 import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { getDataSourceByKind, localizedErrorMessage } from '@/api';
 import type { EntityId } from '@/api';
+import { BrandHeader } from '@/components/BrandHeader';
 import { Btn, Card, Field, Segment, Tag } from '@/components/ui';
 import { useAuth } from '@/stores/auth';
 import { useSettings } from '@/stores/settings';
-import { colors, font, radius } from '@/theme';
+import { colors, font, radius, shadow } from '@/theme';
 import { lockOperator } from '@/services/operatorSession';
 import { completeTradingWebUnlock } from '@/services/posLogin';
 import { canSwitchSource, serverFinancialStateCount } from '@/services/sourceIdentity';
@@ -22,6 +24,7 @@ import { useShift } from '@/stores/shift';
 import { useI18n } from '@/i18n';
 
 function PinPad({ onPress, onDelete }: { onPress: (d: string) => void; onDelete: () => void }) {
+  const { t } = useI18n();
   const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', '⌫'];
   return (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center' }}>
@@ -30,19 +33,40 @@ function PinPad({ onPress, onDelete }: { onPress: (d: string) => void; onDelete:
           key={i}
           disabled={k === ''}
           onPress={() => (k === '⌫' ? onDelete() : onPress(k))}
+          accessibilityRole="button"
+          accessibilityLabel={k === '⌫' ? t('a11y.backspace') : k}
           style={({ pressed }) => ({
             width: '30%',
             margin: '1.5%',
-            paddingVertical: 16,
+            height: 62,
             borderRadius: radius.md,
-            backgroundColor: k === '' ? 'transparent' : pressed ? colors.primarySoft : colors.card,
+            backgroundColor: k === '' ? 'transparent' : pressed ? colors.primary : k === '⌫' ? 'transparent' : colors.bg,
             alignItems: 'center',
-            borderWidth: k === '' ? 0 : 1,
-            borderColor: colors.border,
+            justifyContent: 'center',
           })}
         >
-          <Text style={{ fontSize: 22, fontWeight: '700', color: colors.text }}>{k}</Text>
+          {({ pressed }) => k === '⌫'
+            ? <Ionicons name="backspace-outline" size={26} color={pressed ? '#fff' : colors.text} />
+            : <Text style={{ fontSize: 26, fontWeight: '600', color: pressed ? '#fff' : colors.text }}>{k}</Text>}
         </Pressable>
+      ))}
+    </View>
+  );
+}
+
+function PinDots({ length }: { length: number }) {
+  const slots = Math.max(4, length);
+  return (
+    <View style={{ flexDirection: 'row', justifyContent: 'center', gap: 14, marginVertical: 16 }}>
+      {Array.from({ length: slots }).map((_, i) => (
+        <View
+          key={i}
+          style={{
+            width: 14, height: 14, borderRadius: 7,
+            backgroundColor: i < length ? colors.primary : 'transparent',
+            borderWidth: 2, borderColor: i < length ? colors.primary : colors.border,
+          }}
+        />
       ))}
     </View>
   );
@@ -188,16 +212,11 @@ export default function Login() {
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }}>
-      <ScrollView contentContainerStyle={{ padding: 20, paddingTop: 40 }} keyboardShouldPersistTaps="handled">
-        <Text style={{ fontSize: font.xxl, fontWeight: '800', color: colors.text, textAlign: 'center' }}>
-          TradingWEB POS
-        </Text>
-        <Text style={{ color: colors.sub, textAlign: 'center', marginTop: 6, marginBottom: 24 }}>
-          {t('auth.subtitle')}
-        </Text>
+      <ScrollView contentContainerStyle={{ padding: 18, paddingTop: 28, flexGrow: 1 }} keyboardShouldPersistTaps="handled">
+        <BrandHeader />
 
         {!signedIn ? (
-          <Card>
+          <Card style={{ borderRadius: radius.lg, padding: 18, ...shadow.card }}>
             <Segment
               options={[
                 { value: 'tradingweb' as const, label: t('auth.source_tradingweb') },
@@ -220,12 +239,12 @@ export default function Login() {
             <Btn title={mode === 'tradingweb' ? t('auth.sign_in') : t('auth.enter_demo')} onPress={doConnect} loading={busy} size="lg" />
           </Card>
         ) : (
-          <Card>
-            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+          <Card style={{ borderRadius: radius.lg, padding: 18, ...shadow.card }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
               <Text style={{ fontSize: font.lg, fontWeight: '700', color: colors.text }}>{t('auth.select_staff_pin')}</Text>
               <Tag text={settings.dataSource === 'tradingweb' ? 'TradingWEB' : t('auth.source_demo')} tone={settings.dataSource === 'tradingweb' ? 'primary' : 'warn'} />
             </View>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 14 }}>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
               {auth.staffList.map((s) => {
                 const active = s.id === (staffId ?? auth.staffList[0]?.id);
                 return (
@@ -235,14 +254,26 @@ export default function Login() {
                       setStaffId(s.id);
                       setPin('');
                     }}
+                    accessibilityRole="radio"
+                    accessibilityLabel={s.name}
+                    accessibilityState={{ selected: active }}
                     style={{
-                      paddingHorizontal: 14,
-                      paddingVertical: 8,
-                      borderRadius: 999,
-                      backgroundColor: active ? colors.primary : colors.primarySoft,
+                      flexDirection: 'row',
+                      alignItems: 'center',
+                      gap: 8,
+                      paddingLeft: 6,
+                      paddingRight: 14,
+                      paddingVertical: 6,
+                      borderRadius: radius.pill,
+                      borderWidth: 1.5,
+                      borderColor: active ? colors.primary : colors.border,
+                      backgroundColor: active ? colors.primarySoft : colors.card,
                     }}
                   >
-                    <Text style={{ color: active ? '#fff' : colors.primary, fontWeight: '600' }}>{s.name}</Text>
+                    <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: active ? colors.primary : colors.bg, alignItems: 'center', justifyContent: 'center' }}>
+                      <Text style={{ color: active ? '#fff' : colors.sub, fontWeight: '800', fontSize: font.sm }}>{Array.from(s.name)[0]}</Text>
+                    </View>
+                    <Text style={{ color: active ? colors.primary : colors.text, fontWeight: '700' }}>{s.name}</Text>
                   </Pressable>
                 );
               })}
@@ -261,9 +292,7 @@ export default function Login() {
                 autoCapitalize="none"
               />
             )}
-            <Text style={{ textAlign: 'center', fontSize: 28, letterSpacing: 8, marginBottom: 10, color: colors.text }}>
-              {pin.length === 0 ? '· · · ·' : '●'.repeat(pin.length)}
-            </Text>
+            <PinDots length={pin.length} />
             <PinPad onPress={(d) => setPin((pin + d).slice(0, 6))} onDelete={() => setPin(pin.slice(0, -1))} />
             <View style={{ marginTop: 14 }}>
               <Btn title={t('auth.unlock')} size="lg" disabled={pin.length < 4} loading={busy} onPress={attemptUnlock} />

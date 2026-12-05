@@ -100,6 +100,8 @@ export const zhSales = {
   'cart.edit_line_discount': '改行折扣',
   'cart.line_discount': '行折扣',
   'cart.remove': '删除',
+  'checkout.amount_due': '待收金额',
+  'checkout.total_due': '应收合计',
   'checkout.remove_payment_title': '移除这笔支付？',
   'checkout.remove_payment_body': '确定移除 {label} 支付 {amount} 吗？',
   'checkout.remove_payment_accessibility': '移除 {label} 支付',
