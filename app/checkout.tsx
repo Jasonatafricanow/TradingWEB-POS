@@ -38,12 +38,12 @@ const METHOD_ICON: Record<string, React.ComponentProps<typeof Ionicons>['name']>
   custom: 'wallet-outline',
 };
 
-/** 深色金额卡内的明细行 */
-function DarkKV({ k, v, tone }: { k: string; v: string; tone?: 'ok' | 'warn' }) {
-  const color = tone === 'ok' ? '#6EE7B7' : tone === 'warn' ? '#FDBA74' : colors.onDark;
+/** 金额卡内的明细行 */
+function AmountRow({ k, v, tone }: { k: string; v: string; tone?: 'ok' | 'warn' }) {
+  const color = tone === 'ok' ? colors.success : tone === 'warn' ? colors.danger : colors.text;
   return (
     <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 3 }}>
-      <Text style={{ color: colors.onDarkSub, fontSize: font.sm }}>{k}</Text>
+      <Text style={{ color: colors.sub, fontSize: font.sm }}>{k}</Text>
       <Text style={[nums, { color, fontSize: font.sm, fontWeight: '700' }]}>{v}</Text>
     </View>
   );
@@ -411,26 +411,26 @@ export default function Checkout() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 140 }}>
-        <View style={{ backgroundColor: colors.dark, borderRadius: radius.lg, padding: 18, marginBottom: 12, ...shadow.float }}>
-          <Text style={{ color: colors.onDarkSub, fontSize: font.sm, fontWeight: '600' }}>{remainingCents > 0 ? t('checkout.amount_due') : t('checkout.total_due')}</Text>
-          <Text style={[nums, { color: colors.onDark, fontSize: font.hero, fontWeight: '800', letterSpacing: -1, marginTop: 2 }]} adjustsFontSizeToFit numberOfLines={1}>
+        <View style={{ backgroundColor: colors.card, borderRadius: radius.lg, padding: 18, marginBottom: 12, borderWidth: 1, borderColor: colors.border, ...shadow.card }}>
+          <Text style={{ color: colors.sub, fontSize: font.sm, fontWeight: '600' }}>{remainingCents > 0 ? t('checkout.amount_due') : t('checkout.total_due')}</Text>
+          <Text style={[nums, { color: remainingCents > 0 ? colors.text : colors.success, fontSize: font.hero, fontWeight: '800', letterSpacing: -1, marginTop: 2 }]} adjustsFontSizeToFit numberOfLines={1}>
             {formatCents(remainingCents > 0 ? remainingCents : totals.totalCents, symbol)}
           </Text>
-          <View style={{ height: 1, backgroundColor: colors.darkSoft, marginVertical: 12 }} />
-          <DarkKV k={t('checkout.total_due')} v={formatCents(totals.totalCents, symbol)} />
+          <View style={{ height: 1, backgroundColor: colors.border, marginVertical: 12 }} />
+          <AmountRow k={t('checkout.total_due')} v={formatCents(totals.totalCents, symbol)} />
           {totals.discountCents > 0 && (
-            <DarkKV
+            <AmountRow
               k={`已含折扣${totals.promoLabel ? `（${totals.promoLabel}）` : ''}`}
               v={`-${formatCents(totals.discountCents, symbol)}`}
               tone="warn"
             />
           )}
           {exchange && (
-            <DarkKV k={`换货抵扣（原单 ${exchange.orderNumber}）`} v={`-${formatCents(creditApplied, symbol)}`} tone="warn" />
+            <AmountRow k={`换货抵扣（原单 ${exchange.orderNumber}）`} v={`-${formatCents(creditApplied, symbol)}`} tone="warn" />
           )}
-          <DarkKV k="已收" v={formatCents(paidCents, symbol)} tone="ok" />
-          {overCredit > 0 && <DarkKV k="应退差额（现金）" v={formatCents(overCredit, symbol)} tone="warn" />}
-          {changeCents > 0 && <DarkKV k="应找零" v={formatCents(changeCents, symbol)} tone="warn" />}
+          <AmountRow k="已收" v={formatCents(paidCents, symbol)} tone="ok" />
+          {overCredit > 0 && <AmountRow k="应退差额（现金）" v={formatCents(overCredit, symbol)} tone="warn" />}
+          {changeCents > 0 && <AmountRow k="应找零" v={formatCents(changeCents, symbol)} tone="warn" />}
         </View>
         <CheckoutCustomerCard customer={cart.customer} />
         {exchange && (

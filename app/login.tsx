@@ -10,6 +10,7 @@ import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { getDataSourceByKind, localizedErrorMessage } from '@/api';
 import type { EntityId } from '@/api';
+import { BrandHeader } from '@/components/BrandHeader';
 import { Btn, Card, Field, Segment, Tag } from '@/components/ui';
 import { useAuth } from '@/stores/auth';
 import { useSettings } from '@/stores/settings';
@@ -39,14 +40,14 @@ function PinPad({ onPress, onDelete }: { onPress: (d: string) => void; onDelete:
             margin: '1.5%',
             height: 62,
             borderRadius: radius.md,
-            backgroundColor: k === '' ? 'transparent' : pressed ? colors.dark : k === '⌫' ? 'transparent' : colors.bg,
+            backgroundColor: k === '' ? 'transparent' : pressed ? colors.primary : k === '⌫' ? 'transparent' : colors.bg,
             alignItems: 'center',
             justifyContent: 'center',
           })}
         >
           {({ pressed }) => k === '⌫'
-            ? <Ionicons name="backspace-outline" size={26} color={pressed ? colors.onDark : colors.text} />
-            : <Text style={{ fontSize: 26, fontWeight: '600', color: pressed ? colors.onDark : colors.text }}>{k}</Text>}
+            ? <Ionicons name="backspace-outline" size={26} color={pressed ? '#fff' : colors.text} />
+            : <Text style={{ fontSize: 26, fontWeight: '600', color: pressed ? '#fff' : colors.text }}>{k}</Text>}
         </Pressable>
       ))}
     </View>
@@ -62,8 +63,8 @@ function PinDots({ length }: { length: number }) {
           key={i}
           style={{
             width: 14, height: 14, borderRadius: 7,
-            backgroundColor: i < length ? colors.dark : 'transparent',
-            borderWidth: 2, borderColor: i < length ? colors.dark : colors.border,
+            backgroundColor: i < length ? colors.primary : 'transparent',
+            borderWidth: 2, borderColor: i < length ? colors.primary : colors.border,
           }}
         />
       ))}
@@ -210,24 +211,12 @@ export default function Login() {
   };
 
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: colors.dark }}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }}>
       <ScrollView contentContainerStyle={{ padding: 18, paddingTop: 28, flexGrow: 1 }} keyboardShouldPersistTaps="handled">
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12, marginBottom: 22, paddingHorizontal: 4 }}>
-          <View style={{ width: 46, height: 46, borderRadius: 14, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' }}>
-            <Ionicons name="receipt-outline" size={24} color="#fff" />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={{ fontSize: font.xl, fontWeight: '800', color: colors.onDark, letterSpacing: -0.3 }}>
-              TradingWEB POS
-            </Text>
-            <Text style={{ color: colors.onDarkSub, marginTop: 2, fontSize: font.sm }}>
-              {t('auth.subtitle')}
-            </Text>
-          </View>
-        </View>
+        <BrandHeader />
 
         {!signedIn ? (
-          <Card style={{ borderRadius: radius.lg, padding: 18, ...shadow.float }}>
+          <Card style={{ borderRadius: radius.lg, padding: 18, ...shadow.card }}>
             <Segment
               options={[
                 { value: 'tradingweb' as const, label: t('auth.source_tradingweb') },
@@ -250,7 +239,7 @@ export default function Login() {
             <Btn title={mode === 'tradingweb' ? t('auth.sign_in') : t('auth.enter_demo')} onPress={doConnect} loading={busy} size="lg" />
           </Card>
         ) : (
-          <Card style={{ borderRadius: radius.lg, padding: 18, ...shadow.float }}>
+          <Card style={{ borderRadius: radius.lg, padding: 18, ...shadow.card }}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
               <Text style={{ fontSize: font.lg, fontWeight: '700', color: colors.text }}>{t('auth.select_staff_pin')}</Text>
               <Tag text={settings.dataSource === 'tradingweb' ? 'TradingWEB' : t('auth.source_demo')} tone={settings.dataSource === 'tradingweb' ? 'primary' : 'warn'} />
@@ -277,14 +266,14 @@ export default function Login() {
                       paddingVertical: 6,
                       borderRadius: radius.pill,
                       borderWidth: 1.5,
-                      borderColor: active ? colors.dark : colors.border,
-                      backgroundColor: active ? colors.dark : colors.card,
+                      borderColor: active ? colors.primary : colors.border,
+                      backgroundColor: active ? colors.primarySoft : colors.card,
                     }}
                   >
                     <View style={{ width: 28, height: 28, borderRadius: 14, backgroundColor: active ? colors.primary : colors.bg, alignItems: 'center', justifyContent: 'center' }}>
                       <Text style={{ color: active ? '#fff' : colors.sub, fontWeight: '800', fontSize: font.sm }}>{Array.from(s.name)[0]}</Text>
                     </View>
-                    <Text style={{ color: active ? colors.onDark : colors.text, fontWeight: '700' }}>{s.name}</Text>
+                    <Text style={{ color: active ? colors.primary : colors.text, fontWeight: '700' }}>{s.name}</Text>
                   </Pressable>
                 );
               })}
@@ -306,7 +295,7 @@ export default function Login() {
             <PinDots length={pin.length} />
             <PinPad onPress={(d) => setPin((pin + d).slice(0, 6))} onDelete={() => setPin(pin.slice(0, -1))} />
             <View style={{ marginTop: 14 }}>
-              <Btn title={t('auth.unlock')} kind="dark" size="lg" disabled={pin.length < 4} loading={busy} onPress={attemptUnlock} />
+              <Btn title={t('auth.unlock')} size="lg" disabled={pin.length < 4} loading={busy} onPress={attemptUnlock} />
             </View>
             <View style={{ marginTop: 10 }}>
               <Btn title={t('auth.sign_out')} kind="ghost" onPress={async () => {

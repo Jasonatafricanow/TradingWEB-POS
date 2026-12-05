@@ -152,8 +152,8 @@ export default function Register() {
           </Text>
           <View style={{ flexDirection: 'row', gap: 6, marginTop: 6, alignItems: 'center', flexWrap: 'wrap' }}>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginRight: 2 }}>
-              <View style={{ width: 20, height: 20, borderRadius: 10, backgroundColor: colors.dark, alignItems: 'center', justifyContent: 'center' }}>
-                <Text style={{ color: colors.onDark, fontSize: 10, fontWeight: '800' }}>{Array.from(staff?.name ?? '-')[0]}</Text>
+              <View style={{ width: 20, height: 20, borderRadius: 10, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' }}>
+                <Text style={{ color: '#fff', fontSize: 10, fontWeight: '800' }}>{Array.from(staff?.name ?? '-')[0]}</Text>
               </View>
               <Text style={{ color: colors.text, fontSize: font.sm, fontWeight: '600' }}>{staff?.name ?? '-'}</Text>
             </View>
@@ -185,9 +185,9 @@ export default function Register() {
           hitSlop={6}
           accessibilityRole="button"
           accessibilityLabel={t('a11y.scan')}
-          style={({ pressed }) => ({ width: 44, height: 44, borderRadius: 22, backgroundColor: pressed ? colors.darkSoft : colors.dark, alignItems: 'center', justifyContent: 'center' })}
+          style={({ pressed }) => ({ width: 44, height: 44, borderRadius: 22, backgroundColor: pressed ? colors.primarySoft : colors.card, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.border })}
         >
-          <Ionicons name="scan" size={20} color={colors.onDark} />
+          <Ionicons name="scan" size={20} color={colors.text} />
         </Pressable>
       </View>
 
@@ -239,7 +239,8 @@ export default function Register() {
         style={{
           position: 'absolute', left: 12, right: 12, bottom: 12,
           flexDirection: 'row', alignItems: 'center', gap: 10,
-          backgroundColor: colors.dark, borderRadius: radius.lg, padding: 10, paddingLeft: 14,
+          backgroundColor: colors.card, borderRadius: radius.lg, padding: 10, paddingLeft: 14,
+          borderWidth: 1, borderColor: colors.border,
           ...shadow.float,
         }}
       >
@@ -250,7 +251,7 @@ export default function Register() {
           accessibilityLabel={t('catalog.cart_action')}
         >
           <View>
-            <Ionicons name="bag-handle" size={26} color={colors.onDark} />
+            <Ionicons name="bag-handle-outline" size={26} color={colors.text} />
             {count > 0 && (
               <View style={{ position: 'absolute', top: -6, right: -8, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' }}>
                 <Text style={[nums, { color: '#fff', fontSize: 11, fontWeight: '800' }]}>{count}</Text>
@@ -258,11 +259,11 @@ export default function Register() {
             )}
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={{ color: colors.onDarkSub, fontSize: font.xs }} numberOfLines={1}>
+            <Text style={{ color: colors.sub, fontSize: font.xs }} numberOfLines={1}>
               {t('cart.item_count', { count })}
               {cart.holds.length > 0 ? t('catalog.held_suffix', { count: cart.holds.length }) : ''}
             </Text>
-            <Text style={[nums, { color: colors.onDark, fontSize: font.xl, fontWeight: '800' }]} numberOfLines={1} adjustsFontSizeToFit>
+            <Text style={[nums, { color: colors.text, fontSize: font.xl, fontWeight: '800' }]} numberOfLines={1} adjustsFontSizeToFit>
               {formatPosMoney(locale, totals.totalCents, settings.currency)}
             </Text>
           </View>

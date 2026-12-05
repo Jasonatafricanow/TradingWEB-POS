@@ -273,7 +273,6 @@ export default function CartScreen() {
         <Btn
           title={t('cart.checkout')}
           size="lg"
-          kind="dark"
           disabled={cart.lines.length === 0}
           onPress={() => router.push('/checkout')}
           style={{ marginTop: 12 }}
