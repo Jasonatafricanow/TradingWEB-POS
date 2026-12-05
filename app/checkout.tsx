@@ -1,6 +1,7 @@
 // 结账：多支付方式（含后台自定义，均记账式）/ 拆分支付 / 现金找零 / 满减与行级折扣
 // -> 创建订单（TradingWEB）-> 小票打印/预览/系统分享电子小票
 
+import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
 import React, { useMemo, useRef, useState } from 'react';
 import { Alert, Pressable, ScrollView, Share, Text, View } from 'react-native';
@@ -11,7 +12,7 @@ import {
 import { usePending } from '@/stores/pending';
 import { shouldQueuePendingOrder } from '@/services/sync';
 import { buildPosExchangeRequest } from '@/services/posRequests';
-import { Btn, Card, Empty, Field, KV, Segment, Sheet, st } from '@/components/ui';
+import { Btn, Card, Empty, Field, Segment, Sheet, st } from '@/components/ui';
 import { ManagerPinGate } from '@/components/ManagerPinGate';
 import {
   CheckoutCustomerCard,
@@ -25,9 +26,28 @@ import { useAuth } from '@/stores/auth';
 import { useCart } from '@/stores/cart';
 import { useSettings } from '@/stores/settings';
 import { useShift } from '@/stores/shift';
-import { colors, font } from '@/theme';
+import { colors, font, nums, radius, shadow } from '@/theme';
 import { computeTotals, CURRENCY_SYMBOL, formatCents, lineDiscountCents, parseUserAmountToCents } from '@/utils/money';
 import { useI18n } from '@/i18n';
+
+const METHOD_ICON: Record<string, React.ComponentProps<typeof Ionicons>['name']> = {
+  cash: 'cash-outline',
+  card: 'card-outline',
+  wechat: 'chatbubbles-outline',
+  alipay: 'qr-code-outline',
+  custom: 'wallet-outline',
+};
+
+/** 深色金额卡内的明细行 */
+function DarkKV({ k, v, tone }: { k: string; v: string; tone?: 'ok' | 'warn' }) {
+  const color = tone === 'ok' ? '#6EE7B7' : tone === 'warn' ? '#FDBA74' : colors.onDark;
+  return (
+    <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 3 }}>
+      <Text style={{ color: colors.onDarkSub, fontSize: font.sm }}>{k}</Text>
+      <Text style={[nums, { color, fontSize: font.sm, fontWeight: '700' }]}>{v}</Text>
+    </View>
+  );
+}
 
 export default function Checkout() {
   const router = useRouter();
@@ -348,7 +368,9 @@ export default function Checkout() {
     return (
       <View style={{ flex: 1, backgroundColor: colors.bg, padding: 20, justifyContent: 'center' }}>
         <Card style={{ alignItems: 'center', paddingVertical: 30 }}>
-          <Text style={{ fontSize: 44 }}>✅</Text>
+          <View style={{ width: 72, height: 72, borderRadius: 36, backgroundColor: colors.successSoft, alignItems: 'center', justifyContent: 'center' }}>
+            <Ionicons name="checkmark" size={42} color={colors.success} />
+          </View>
           <Text style={{ fontSize: font.xl, fontWeight: '800', color: colors.text, marginTop: 8 }}>交易完成</Text>
           <Text style={{ color: colors.sub, marginTop: 4 }}>单号 {done.number}</Text>
           {doneOffline && (
@@ -356,7 +378,7 @@ export default function Checkout() {
               ⚠ 已存为待同步（更多 → 待同步订单），钱款已实收
             </Text>
           )}
-          <Text style={{ fontSize: font.xxl, fontWeight: '800', color: colors.text, marginTop: 14 }}>
+          <Text style={[nums, { fontSize: font.hero, fontWeight: '800', color: colors.text, marginTop: 14, letterSpacing: -1 }]}>
             {formatCents(done.totalCents, symbol)}
           </Text>
           {changeCents > 0 && (
@@ -389,23 +411,27 @@ export default function Checkout() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.bg }}>
       <ScrollView contentContainerStyle={{ padding: 16, paddingBottom: 140 }}>
-        <Card>
-          <KV k="应收合计" v={formatCents(totals.totalCents, symbol)} bold />
+        <View style={{ backgroundColor: colors.dark, borderRadius: radius.lg, padding: 18, marginBottom: 12, ...shadow.float }}>
+          <Text style={{ color: colors.onDarkSub, fontSize: font.sm, fontWeight: '600' }}>{remainingCents > 0 ? t('checkout.amount_due') : t('checkout.total_due')}</Text>
+          <Text style={[nums, { color: colors.onDark, fontSize: font.hero, fontWeight: '800', letterSpacing: -1, marginTop: 2 }]} adjustsFontSizeToFit numberOfLines={1}>
+            {formatCents(remainingCents > 0 ? remainingCents : totals.totalCents, symbol)}
+          </Text>
+          <View style={{ height: 1, backgroundColor: colors.darkSoft, marginVertical: 12 }} />
+          <DarkKV k={t('checkout.total_due')} v={formatCents(totals.totalCents, symbol)} />
           {totals.discountCents > 0 && (
-            <KV
+            <DarkKV
               k={`已含折扣${totals.promoLabel ? `（${totals.promoLabel}）` : ''}`}
               v={`-${formatCents(totals.discountCents, symbol)}`}
-              tone="danger"
+              tone="warn"
             />
           )}
           {exchange && (
-            <KV k={`换货抵扣（原单 ${exchange.orderNumber}）`} v={`-${formatCents(creditApplied, symbol)}`} tone="danger" />
+            <DarkKV k={`换货抵扣（原单 ${exchange.orderNumber}）`} v={`-${formatCents(creditApplied, symbol)}`} tone="warn" />
           )}
-          <KV k="已收" v={formatCents(paidCents, symbol)} tone="success" />
-          <KV k="剩余" v={formatCents(remainingCents, symbol)} bold tone={remainingCents > 0 ? 'danger' : 'success'} />
-          {overCredit > 0 && <KV k="应退差额（现金）" v={formatCents(overCredit, symbol)} tone="danger" bold />}
-          {changeCents > 0 && <KV k="应找零" v={formatCents(changeCents, symbol)} tone="danger" bold />}
-        </Card>
+          <DarkKV k="已收" v={formatCents(paidCents, symbol)} tone="ok" />
+          {overCredit > 0 && <DarkKV k="应退差额（现金）" v={formatCents(overCredit, symbol)} tone="warn" />}
+          {changeCents > 0 && <DarkKV k="应找零" v={formatCents(changeCents, symbol)} tone="warn" />}
+        </View>
         <CheckoutCustomerCard customer={cart.customer} />
         {exchange && (
           <Text style={{ color: colors.warn, fontSize: font.xs, marginBottom: 8 }}>
@@ -446,29 +472,38 @@ export default function Checkout() {
 
         <CheckoutPaymentList payments={payments} symbol={symbol} onRemove={removePayment} />
 
-        <Text style={{ color: colors.sub, marginBottom: 8, marginTop: 4 }}>选择收款方式{payments.length > 0 ? '（可拆分继续收）' : ''}</Text>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+        <Text style={[st.sectionTitle, { marginTop: 6 }]}>选择收款方式{payments.length > 0 ? '（可拆分继续收）' : ''}</Text>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' }}>
           {methods.map((m) => (
             <Pressable
               key={m.method}
               disabled={remainingCents === 0}
               onPress={() => openPay(m.method, m.label)}
+              accessibilityRole="button"
+              accessibilityLabel={m.label}
               style={({ pressed }) => [st.card, {
-                width: '47%',
+                width: '48.5%',
+                flexDirection: 'row',
                 alignItems: 'center',
-                paddingVertical: 22,
+                gap: 12,
+                paddingVertical: 18,
                 opacity: remainingCents === 0 ? 0.4 : 1,
-                backgroundColor: pressed ? colors.primarySoft : colors.card,
+                borderColor: pressed ? colors.primary : colors.border,
+                borderWidth: 1,
+                transform: [{ scale: pressed ? 0.98 : 1 }],
               }]}
             >
-              <Text style={{ fontSize: font.lg, fontWeight: '700', color: colors.text }}>{m.label}</Text>
+              <View style={{ width: 40, height: 40, borderRadius: 12, backgroundColor: colors.primarySoft, alignItems: 'center', justifyContent: 'center' }}>
+                <Ionicons name={METHOD_ICON[m.method] ?? 'wallet-outline'} size={22} color={colors.primary} />
+              </View>
+              <Text style={{ fontSize: font.md, fontWeight: '700', color: colors.text, flexShrink: 1 }}>{m.label}</Text>
             </Pressable>
           ))}
         </View>
         {cart.lines.length === 0 && <Empty text="购物车为空" />}
       </ScrollView>
 
-      <View style={{ position: 'absolute', bottom: 0, left: 0, right: 0, padding: 14, paddingBottom: 20, backgroundColor: colors.card, borderTopWidth: 1, borderColor: colors.border }}>
+      <View style={{ position: 'absolute', bottom: 0, left: 0, right: 0, padding: 14, paddingBottom: 20, backgroundColor: colors.card, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg, ...shadow.float }}>
         <Btn
           title={remainingCents > 0 ? `完成交易（还差 ${formatCents(remainingCents, symbol)}）` : '完成交易'}
           size="lg"

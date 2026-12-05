@@ -194,6 +194,8 @@ export const zhShell = {
   'manager.authorize': '授权',
   'a11y.loading': '加载中',
   'a11y.close': '关闭',
+  'a11y.scan': '扫码',
+  'a11y.backspace': '删除一位',
   'a11y.decrement': '减小数值',
   'a11y.increment': '增大数值',
   'common.empty': '暂无数据',

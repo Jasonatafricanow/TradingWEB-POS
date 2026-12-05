@@ -4,7 +4,7 @@ import React, { useMemo, useState } from 'react';
 import { Alert, FlatList, Pressable, ScrollView, Text, View } from 'react-native';
 import { useRouter } from 'expo-router';
 import { Customer, errorMessage, getDataSource } from '@/api';
-import { Btn, Card, Empty, Field, KV, Segment, Sheet, st, Stepper } from '@/components/ui';
+import { Btn, Card, Empty, Field, KV, Monogram, Segment, Sheet, st, Stepper } from '@/components/ui';
 import { ManagerPinGate } from '@/components/ManagerPinGate';
 import { formatDateTime, formatPercent, formatPosMoney, useI18n } from '@/i18n';
 import { auditLog } from '@/stores/audit';
@@ -12,7 +12,7 @@ import { useAuth } from '@/stores/auth';
 import { useCart } from '@/stores/cart';
 import type { CartLine } from '@/stores/cart';
 import { useSettings } from '@/stores/settings';
-import { colors, font } from '@/theme';
+import { colors, font, nums, radius, shadow } from '@/theme';
 import {
   CartDiscount, computeTotals, CURRENCY_SYMBOL, formatCents, LineDiscount,
   lineDiscountCents, parseUserAmountToCents,
@@ -186,16 +186,21 @@ export default function CartScreen() {
         renderItem={({ item: l }) => {
           const lineOff = lineDiscountCents(l);
           return (
-            <Card>
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+            <Card style={{ padding: 12 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 12 }}>
+                <Monogram name={l.name} size={44} />
                 <View style={{ flex: 1 }}>
-                  <Text style={{ fontSize: font.md, fontWeight: '600', color: colors.text }} numberOfLines={2}>
-                    {l.name}{l.custom ? t('cart.custom_suffix') : ''}
-                  </Text>
-                  <Text style={{ fontSize: font.xs, color: colors.sub, marginTop: 2 }}>
-                    {[l.variantLabel, l.sku].filter(Boolean).join(' | ') || '-'}
-                  </Text>
-                  <Text style={{ fontSize: font.sm, color: colors.primary, fontWeight: '700', marginTop: 4 }}>
+                  <View style={{ flexDirection: 'row', alignItems: 'flex-start', gap: 8 }}>
+                    <Text style={{ flex: 1, fontSize: font.md, fontWeight: '700', color: colors.text }} numberOfLines={2}>
+                      {l.name}{l.custom ? t('cart.custom_suffix') : ''}
+                    </Text>
+                    <Text style={[nums, { fontSize: font.md, fontWeight: '800', color: colors.text }]}>
+                      {formatPosMoney(locale, l.unitPriceCents * l.qty - lineOff, settings.currency)}
+                    </Text>
+                  </View>
+                  <Text style={[nums, { fontSize: font.xs, color: colors.sub, marginTop: 3 }]}>
+                    {[l.variantLabel, l.sku].filter(Boolean).join(' · ') || '-'}
+                    {'  ·  '}
                     {t('cart.line_price', {
                       unitPrice: formatPosMoney(locale, l.unitPriceCents, settings.currency),
                       count: l.qty,
@@ -203,7 +208,7 @@ export default function CartScreen() {
                     })}
                   </Text>
                   {lineOff > 0 && l.discount && (
-                    <Text style={{ fontSize: font.xs, color: colors.danger, marginTop: 2 }}>
+                    <Text style={{ fontSize: font.xs, color: colors.danger, marginTop: 3, fontWeight: '600' }}>
                       {t('cart.line_discount_summary', {
                         discount: discountText(l.discount),
                         amount: formatPosMoney(locale, lineOff, settings.currency),
@@ -211,18 +216,19 @@ export default function CartScreen() {
                       })}
                     </Text>
                   )}
+                  <View style={{ flexDirection: 'row', alignItems: 'center', marginTop: 10, gap: 16 }}>
+                    <Stepper value={l.qty} onChange={(q) => cart.setQty(l.key, q)} />
+                    <View style={{ flex: 1 }} />
+                    <Pressable onPress={() => openLineDiscount(l)} hitSlop={8} accessibilityRole="button">
+                      <Text style={{ color: colors.primary, fontSize: font.sm, fontWeight: '700' }}>
+                        {l.discount ? t('cart.edit_line_discount') : t('cart.line_discount')}
+                      </Text>
+                    </Pressable>
+                    <Pressable onPress={() => cart.removeLine(l.key)} hitSlop={8} accessibilityRole="button">
+                      <Text style={{ color: colors.sub, fontSize: font.sm, fontWeight: '600' }}>{t('cart.remove')}</Text>
+                    </Pressable>
+                  </View>
                 </View>
-                <Stepper value={l.qty} onChange={(q) => cart.setQty(l.key, q)} />
-              </View>
-              <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 18, marginTop: 8 }}>
-                <Pressable onPress={() => openLineDiscount(l)} hitSlop={8}>
-                  <Text style={{ color: colors.primary, fontSize: font.sm, fontWeight: '600' }}>
-                    {l.discount ? t('cart.edit_line_discount') : t('cart.line_discount')}
-                  </Text>
-                </Pressable>
-                <Pressable onPress={() => cart.removeLine(l.key)} hitSlop={8}>
-                  <Text style={{ color: colors.danger, fontSize: font.sm }}>{t('cart.remove')}</Text>
-                </Pressable>
               </View>
             </Card>
           );
@@ -249,22 +255,28 @@ export default function CartScreen() {
       />
 
       {/* 底部合计 */}
-      <View style={{ position: 'absolute', bottom: 0, left: 0, right: 0, backgroundColor: colors.card, borderTopWidth: 1, borderColor: colors.border, padding: 14, paddingBottom: 20 }}>
+      <View style={{ position: 'absolute', bottom: 0, left: 0, right: 0, backgroundColor: colors.card, borderTopLeftRadius: radius.lg, borderTopRightRadius: radius.lg, paddingHorizontal: 18, paddingTop: 14, paddingBottom: 20, ...shadow.float }}>
         <KV k={t('cart.subtotal')} v={formatPosMoney(locale, totals.subtotalCents, settings.currency)} />
         {totals.lineDiscountCents > 0 && <KV k={t('cart.line_discount_total')} v={`−${formatPosMoney(locale, totals.lineDiscountCents, settings.currency)}`} tone="danger" />}
         {totals.cartDiscountCents > 0 && <KV k={cart.discount?.type === 'percent' ? t('cart.cart_discount_percent', { percent: formatPercent(locale, cart.discount.value / 100, { fractionDigits: 0 }) }) : t('cart.cart_discount_total')} v={`−${formatPosMoney(locale, totals.cartDiscountCents, settings.currency)}`} tone="danger" />}
         {totals.promoDiscountCents > 0 && <KV k={t('cart.promotion', { label: totals.promoLabel ?? '' })} v={`−${formatPosMoney(locale, totals.promoDiscountCents, settings.currency)}`} tone="danger" />}
         {totals.taxCents > 0 && <KV k={t('cart.tax', { percent: formatPercent(locale, settings.taxRateBps / 10000, { fractionDigits: 2 }) })} v={formatPosMoney(locale, totals.taxCents, settings.currency)} />}
-        <KV k={t('cart.total')} v={formatPosMoney(locale, totals.totalCents, settings.currency)} bold />
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', borderTopWidth: 1, borderStyle: 'dashed', borderColor: colors.border, marginTop: 6, paddingTop: 10 }}>
+          <Text style={{ color: colors.text, fontSize: font.md, fontWeight: '700' }}>{t('cart.total')}</Text>
+          <Text style={[nums, { color: colors.text, fontSize: font.xxl, fontWeight: '800', letterSpacing: -0.5 }]}>
+            {formatPosMoney(locale, totals.totalCents, settings.currency)}
+          </Text>
+        </View>
         {cart.exchange && (
           <KV k={t('cart.exchange_credit', { orderNumber: cart.exchange.orderNumber })} v={`−${formatPosMoney(locale, Math.min(cart.exchange.creditCents, totals.totalCents), settings.currency)}`} tone="danger" />
         )}
         <Btn
           title={t('cart.checkout')}
           size="lg"
+          kind="dark"
           disabled={cart.lines.length === 0}
           onPress={() => router.push('/checkout')}
-          style={{ marginTop: 8 }}
+          style={{ marginTop: 12 }}
         />
       </View>
 

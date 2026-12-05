@@ -4,7 +4,7 @@ import React from 'react';
 import {
   ActivityIndicator, Modal, Pressable, StyleSheet, Text, TextInput, View, ViewStyle,
 } from 'react-native';
-import { colors, font, radius } from '@/theme';
+import { colors, font, nums, radius, shadow, swatchFor } from '@/theme';
 import { useI18n } from '@/i18n';
 
 export function Card({ children, style }: { children: React.ReactNode; style?: ViewStyle }) {
@@ -31,7 +31,7 @@ export function Btn({
     : kind === 'dark' ? colors.dark
     : 'transparent';
   const fg = kind === 'outline' ? colors.primary : kind === 'ghost' ? colors.sub : '#fff';
-  const pad = size === 'lg' ? 16 : size === 'sm' ? 8 : 12;
+  const pad = size === 'lg' ? 17 : size === 'sm' ? 8 : 12;
   const fs = size === 'lg' ? font.lg : size === 'sm' ? font.sm : font.md;
   return (
     <Pressable
@@ -44,14 +44,15 @@ export function Btn({
       style={({ pressed }) => [
         {
           backgroundColor: bg,
-          borderWidth: kind === 'outline' ? 1 : 0,
+          borderWidth: kind === 'outline' ? 1.5 : 0,
           borderColor: colors.primary,
           paddingVertical: pad,
           paddingHorizontal: pad + 4,
-          borderRadius: radius.md,
+          borderRadius: size === 'sm' ? radius.pill : radius.md,
           alignItems: 'center',
           justifyContent: 'center',
-          opacity: disabled ? 0.45 : pressed ? 0.8 : 1,
+          opacity: disabled ? 0.4 : pressed ? 0.85 : 1,
+          transform: [{ scale: pressed && !disabled ? 0.98 : 1 }],
         },
         style,
       ]}
@@ -59,7 +60,7 @@ export function Btn({
       {loading ? (
         <ActivityIndicator color={fg} />
       ) : (
-        <Text style={{ color: fg, fontSize: fs, fontWeight: '600' }}>{title}</Text>
+        <Text style={{ color: fg, fontSize: fs, fontWeight: '700', letterSpacing: 0.2 }}>{title}</Text>
       )}
     </Pressable>
   );
@@ -75,8 +76,8 @@ export function Tag({ text, tone = 'default' }: { text: string; tone?: 'default'
   };
   const [bg, fg] = map[tone];
   return (
-    <View style={{ backgroundColor: bg, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2, alignSelf: 'flex-start' }}>
-      <Text style={{ color: fg, fontSize: font.xs, fontWeight: '600' }}>{text}</Text>
+    <View style={{ backgroundColor: bg, borderRadius: radius.pill, paddingHorizontal: 9, paddingVertical: 3, alignSelf: 'flex-start' }}>
+      <Text style={{ color: fg, fontSize: font.xs, fontWeight: '700' }}>{text}</Text>
     </View>
   );
 }
@@ -104,7 +105,7 @@ export function Field({
         value={value}
         onChangeText={onChangeText}
         placeholder={placeholder}
-        placeholderTextColor="#9CA3AF"
+        placeholderTextColor={colors.faint}
         keyboardType={keyboardType}
         secureTextEntry={secureTextEntry}
         autoCapitalize={autoCapitalize ?? 'none'}
@@ -120,7 +121,17 @@ export function KV({ k, v, bold, tone }: { k: string; v: string; bold?: boolean;
   return (
     <View style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 4 }}>
       <Text style={{ color: colors.sub, fontSize: font.md }}>{k}</Text>
-      <Text style={{ color, fontSize: font.md, fontWeight: bold ? '700' : '400' }}>{v}</Text>
+      <Text style={[nums, { color, fontSize: font.md, fontWeight: bold ? '700' : '500' }]}>{v}</Text>
+    </View>
+  );
+}
+
+/** 商品色块：无图商品用名称首字 + 稳定色，网格 / 购物车行共用 */
+export function Monogram({ name, size = 40 }: { name: string; size?: number }) {
+  const sw = swatchFor(name);
+  return (
+    <View style={{ width: size, height: size, borderRadius: size * 0.3, backgroundColor: sw.bg, alignItems: 'center', justifyContent: 'center' }}>
+      <Text style={{ color: sw.fg, fontSize: size * 0.42, fontWeight: '800' }}>{Array.from(name.trim())[0] ?? '·'}</Text>
     </View>
   );
 }
@@ -212,7 +223,7 @@ export function Stepper({ value, onChange, min = 0 }: { value: number; onChange:
       >
         <Text style={st.stepTxt}>−</Text>
       </Pressable>
-      <Text style={{ fontSize: font.lg, fontWeight: '700', minWidth: 32, textAlign: 'center', color: colors.text }}>
+      <Text style={[nums, { fontSize: font.lg, fontWeight: '700', minWidth: 28, textAlign: 'center', color: colors.text }]}>
         {value}
       </Text>
       <Pressable
@@ -235,6 +246,7 @@ export const st = StyleSheet.create({
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.border,
     marginBottom: 10,
+    ...shadow.card,
   },
   fieldLabel: { fontSize: font.sm, color: colors.sub, marginBottom: 6 },
   input: {
@@ -242,13 +254,13 @@ export const st = StyleSheet.create({
     borderWidth: 1,
     borderColor: colors.border,
     borderRadius: radius.sm,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
     fontSize: font.md,
     color: colors.text,
   },
-  sectionTitle: { fontSize: font.sm, color: colors.sub, marginTop: 14, marginBottom: 8, fontWeight: '600' },
-  backdrop: { flex: 1, backgroundColor: 'rgba(0,0,0,0.4)' },
+  sectionTitle: { fontSize: font.xs, color: colors.sub, marginTop: 16, marginBottom: 8, fontWeight: '700', letterSpacing: 1, textTransform: 'uppercase' },
+  backdrop: { flex: 1, backgroundColor: 'rgba(22,24,29,0.45)' },
   sheet: {
     backgroundColor: colors.bg,
     borderTopLeftRadius: radius.lg,
@@ -259,19 +271,19 @@ export const st = StyleSheet.create({
   },
   segmentWrap: {
     flexDirection: 'row',
-    backgroundColor: colors.border,
-    borderRadius: radius.sm,
-    padding: 3,
+    backgroundColor: '#ECE9E2',
+    borderRadius: radius.sm + 2,
+    padding: 4,
     marginBottom: 12,
   },
   segmentItem: { flex: 1, paddingVertical: 8, borderRadius: radius.sm - 2, alignItems: 'center' },
   stepBtn: {
     width: 34,
     height: 34,
-    borderRadius: 8,
-    backgroundColor: colors.primarySoft,
+    borderRadius: 17,
+    backgroundColor: colors.bg,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  stepTxt: { color: colors.primary, fontSize: 18, fontWeight: '700' },
+  stepTxt: { color: colors.text, fontSize: 18, fontWeight: '700' },
 });

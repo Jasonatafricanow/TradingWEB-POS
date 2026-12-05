@@ -24,7 +24,7 @@ import { useAuth } from '@/stores/auth';
 import { cartItemCount, useCart } from '@/stores/cart';
 import { useSettings } from '@/stores/settings';
 import { useShift } from '@/stores/shift';
-import { colors, font } from '@/theme';
+import { colors, font, nums, radius, shadow } from '@/theme';
 import { computeTotals, CURRENCY_SYMBOL, parseUserAmountToCents } from '@/utils/money';
 import { createLatestRequestGuard } from '@/services/latestRequest';
 
@@ -145,11 +145,18 @@ export default function Register() {
       <HidScannerListener enabled={settings.hidScannerEnabled} />
 
       {/* 顶栏 */}
-      <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 14, paddingVertical: 10, gap: 10 }}>
+      <View style={{ flexDirection: 'row', alignItems: 'center', paddingHorizontal: 16, paddingTop: 12, paddingBottom: 10, gap: 8 }}>
         <View style={{ flex: 1 }}>
-          <Text style={{ fontSize: font.lg, fontWeight: '800', color: colors.text }}>{settings.store.name}</Text>
-          <View style={{ flexDirection: 'row', gap: 6, marginTop: 2, alignItems: 'center' }}>
-            <Text style={{ color: colors.sub, fontSize: font.xs }}>{staff?.name ?? '-'}</Text>
+          <Text style={{ fontSize: font.xl, fontWeight: '800', color: colors.text, letterSpacing: -0.3 }} numberOfLines={1}>
+            {settings.store.name}
+          </Text>
+          <View style={{ flexDirection: 'row', gap: 6, marginTop: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 5, marginRight: 2 }}>
+              <View style={{ width: 20, height: 20, borderRadius: 10, backgroundColor: colors.dark, alignItems: 'center', justifyContent: 'center' }}>
+                <Text style={{ color: colors.onDark, fontSize: 10, fontWeight: '800' }}>{Array.from(staff?.name ?? '-')[0]}</Text>
+              </View>
+              <Text style={{ color: colors.text, fontSize: font.sm, fontWeight: '600' }}>{staff?.name ?? '-'}</Text>
+            </View>
             <Tag text={dataSourceLabel(locale, settings.dataSource)} tone={settings.dataSource === 'tradingweb' ? 'primary' : 'warn'} />
             {!shiftOpen && <Tag text={t('catalog.shift_closed')} tone="danger" />}
             {cart.exchange && (
@@ -163,26 +170,46 @@ export default function Register() {
           </View>
         </View>
         {settings.dataSource === 'mock' && (
-          <Pressable onPress={() => setCustomSheet(true)} style={{ padding: 8 }} hitSlop={6}>
-            <Ionicons name="add-circle-outline" size={26} color={colors.text} />
+          <Pressable
+            onPress={() => setCustomSheet(true)}
+            hitSlop={6}
+            accessibilityRole="button"
+            accessibilityLabel={t('catalog.custom_title')}
+            style={({ pressed }) => ({ width: 44, height: 44, borderRadius: 22, backgroundColor: pressed ? colors.border : colors.card, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.border })}
+          >
+            <Ionicons name="add" size={22} color={colors.text} />
           </Pressable>
         )}
-        <Pressable onPress={() => router.push('/scanner')} style={{ padding: 8 }} hitSlop={6}>
-          <Ionicons name="scan" size={24} color={colors.text} />
+        <Pressable
+          onPress={() => router.push('/scanner')}
+          hitSlop={6}
+          accessibilityRole="button"
+          accessibilityLabel={t('a11y.scan')}
+          style={({ pressed }) => ({ width: 44, height: 44, borderRadius: 22, backgroundColor: pressed ? colors.darkSoft : colors.dark, alignItems: 'center', justifyContent: 'center' })}
+        >
+          <Ionicons name="scan" size={20} color={colors.onDark} />
         </Pressable>
       </View>
 
       {/* 搜索 */}
-      <View style={{ paddingHorizontal: 14, marginBottom: 8 }}>
-        <TextInput
-          style={st.input}
-          placeholder={t('catalog.search_placeholder')}
-          placeholderTextColor="#9CA3AF"
-          value={query}
-          onChangeText={setQuery}
-          autoCorrect={false}
-          autoCapitalize="none"
-        />
+      <View style={{ paddingHorizontal: 16, marginBottom: 6 }}>
+        <View style={[st.input, { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 0, borderRadius: radius.pill }]}>
+          <Ionicons name="search" size={18} color={colors.faint} />
+          <TextInput
+            style={{ flex: 1, paddingVertical: 12, fontSize: font.md, color: colors.text }}
+            placeholder={t('catalog.search_placeholder')}
+            placeholderTextColor={colors.faint}
+            value={query}
+            onChangeText={setQuery}
+            autoCorrect={false}
+            autoCapitalize="none"
+          />
+          {query.length > 0 && (
+            <Pressable onPress={() => setQuery('')} hitSlop={8} accessibilityRole="button" accessibilityLabel={t('a11y.close')}>
+              <Ionicons name="close-circle" size={18} color={colors.faint} />
+            </Pressable>
+          )}
+        </View>
       </View>
 
       {/* 商品网格 */}
@@ -192,7 +219,7 @@ export default function Register() {
         key={cols}
         numColumns={cols}
         keyExtractor={(p) => String(p.id)}
-        contentContainerStyle={{ paddingHorizontal: 10, paddingBottom: 120 }}
+        contentContainerStyle={{ paddingHorizontal: 11, paddingTop: 4, paddingBottom: 130 }}
         refreshControl={<RefreshControl refreshing={loading} onRefresh={() => load(query)} />}
         ListEmptyComponent={!loading ? <Empty text={query ? t('catalog.no_matches') : t('catalog.empty')} /> : null}
         renderItem={({ item }) => (
@@ -207,26 +234,40 @@ export default function Register() {
         )}
       />
 
-      {/* 底部购物车栏 */}
+      {/* 底部购物车栏：悬浮墨色条，总额最醒目 */}
       <View
         style={{
-          position: 'absolute', left: 0, right: 0, bottom: 0,
+          position: 'absolute', left: 12, right: 12, bottom: 12,
           flexDirection: 'row', alignItems: 'center', gap: 10,
-          backgroundColor: colors.card, padding: 12, paddingBottom: 16,
-          borderTopWidth: 1, borderColor: colors.border,
+          backgroundColor: colors.dark, borderRadius: radius.lg, padding: 10, paddingLeft: 14,
+          ...shadow.float,
         }}
       >
-        <Pressable onPress={() => router.push('/cart')} style={{ flex: 1 }}>
-          <Text style={{ color: colors.sub, fontSize: font.sm }}>
-            {t('cart.item_count', { count })}
-            {cart.holds.length > 0 ? t('catalog.held_suffix', { count: cart.holds.length }) : ''}
-          </Text>
-          <Text style={{ color: colors.text, fontSize: font.xl, fontWeight: '800' }}>
-            {formatPosMoney(locale, totals.totalCents, settings.currency)}
-          </Text>
+        <Pressable
+          onPress={() => router.push('/cart')}
+          style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12 }}
+          accessibilityRole="button"
+          accessibilityLabel={t('catalog.cart_action')}
+        >
+          <View>
+            <Ionicons name="bag-handle" size={26} color={colors.onDark} />
+            {count > 0 && (
+              <View style={{ position: 'absolute', top: -6, right: -8, minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4, backgroundColor: colors.primary, alignItems: 'center', justifyContent: 'center' }}>
+                <Text style={[nums, { color: '#fff', fontSize: 11, fontWeight: '800' }]}>{count}</Text>
+              </View>
+            )}
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={{ color: colors.onDarkSub, fontSize: font.xs }} numberOfLines={1}>
+              {t('cart.item_count', { count })}
+              {cart.holds.length > 0 ? t('catalog.held_suffix', { count: cart.holds.length }) : ''}
+            </Text>
+            <Text style={[nums, { color: colors.onDark, fontSize: font.xl, fontWeight: '800' }]} numberOfLines={1} adjustsFontSizeToFit>
+              {formatPosMoney(locale, totals.totalCents, settings.currency)}
+            </Text>
+          </View>
         </Pressable>
-        <Btn title={t('catalog.cart_action')} kind="outline" onPress={() => router.push('/cart')} />
-        <Btn title={t('catalog.checkout_action')} size="lg" disabled={count === 0} onPress={() => router.push('/checkout')} />
+        <Btn title={t('catalog.checkout_action')} size="lg" disabled={count === 0} onPress={() => router.push('/checkout')} style={{ paddingHorizontal: 26 }} />
       </View>
 
       {/* 规格选择 */}

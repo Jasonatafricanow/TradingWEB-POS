@@ -192,6 +192,8 @@ export const enShell = {
   'manager.authorize': 'Authorize',
   'a11y.loading': 'Loading',
   'a11y.close': 'Close',
+  'a11y.scan': 'Scan barcode',
+  'a11y.backspace': 'Delete digit',
   'a11y.decrement': 'Decrease value',
   'a11y.increment': 'Increase value',
   'common.empty': 'No data',
