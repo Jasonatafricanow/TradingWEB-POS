@@ -46,6 +46,17 @@ represent the same intended transaction instead of a new order.
 The POS client does not become the final authority for shared business state merely because
 it can operate offline.
 
+A queued sale is replayed as a fact (`origin: offline_replay`), not a new request: if stock ran out
+meanwhile, the server still records the order and payment and opens a reconciliation task for the
+shortfall ([TradingWEB ADR-0001](https://github.com/Jasonatafricanow/TradingWEB/blob/main/docs/adr/ADR-0001-offline-sale-is-a-fact.md)).
+If the server refuses it for another reason (for example a price change), the till keeps it as
+`needs_reconcile` instead of letting it fall out of the books. Against an older server that does not
+know the two new fields, the till retries once without them, so sales still sync where stock covers them.
+After upgrading, sales that an older till had parked as oversold go back into the queue and are
+replayed as facts on the next sync; nobody has to press Retry. **Upgrade the TradingWEB server first**:
+if the till upgrades before the server, those sales are refused once more and wait in `needs_reconcile`
+for a manual retry each.
+
 ## Hardware abstraction
 
 The repository separates scanner and receipt/printing concerns from checkout logic:

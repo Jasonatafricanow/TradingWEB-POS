@@ -31,6 +31,7 @@ export const zhSales = {
   'pending.item_meta': '{date} · {count} 件 · 已尝试 {attempts} 次',
   'pending.conflict': '服务器冲突：订单 {orderNumber} 未被确认，请先核对服务器订单。',
   'pending.error_safe': '同步未能完成，请重试。',
+  'pending.needs_reconcile': '这笔销售已经完成，但服务器拒收了。它会一直保留，不会自动重试或删除。可以点「立即重试」；如果原因是期间改过价，重试不会成功，请在后台补录这笔销售后，再经店长审批删除。',
   'pending.retry_now': '立即重试',
   'pending.syncing': '正在同步…',
   'pending.reauthenticate': '重新登录',

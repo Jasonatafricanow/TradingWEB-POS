@@ -103,7 +103,10 @@ export default function Pending() {
             <Text style={{ color: item.status === 'blocked' ? colors.danger : colors.sub, fontSize: font.xs, marginTop: 4 }} numberOfLines={2}>
               {pendingErrorMessage(locale, item.lastError, item.idempotencyKey)}
             </Text>
-            {item.status === 'pending' && <Btn title={t('pending.retry_now')} size="sm" style={{ marginTop: 8 }} disabled={busy || pending.syncing} onPress={() => void syncOne(item.id)} />}
+            {item.status === 'needs_reconcile' && (
+              <Text style={{ color: colors.warn, fontSize: font.xs, marginTop: 4 }}>{t('pending.needs_reconcile')}</Text>
+            )}
+            {(item.status === 'pending' || item.status === 'needs_reconcile') && <Btn title={t('pending.retry_now')} size="sm" style={{ marginTop: 8 }} disabled={busy || pending.syncing} onPress={() => void syncOne(item.id)} />}
             {item.status === 'syncing' && <Text style={{ color: colors.sub, fontSize: font.xs, marginTop: 8 }}>{t('pending.syncing')}</Text>}
             {item.status === 'blocked' && item.lastError.status === 401 && (
               <Btn title={t('pending.reauthenticate')} size="sm" style={{ marginTop: 8 }} disabled={busy} onPress={() => void reauthenticate(item.id)} />
@@ -160,7 +163,7 @@ export default function Pending() {
       />
       {pending.items.length > 0 && (
         <View style={{ position: 'absolute', bottom: 0, left: 0, right: 0, padding: 14, paddingBottom: 20, backgroundColor: colors.card, borderTopWidth: 1, borderColor: colors.border }}>
-          <Btn title={t('pending.sync_all', { count: pending.items.length })} size="lg" loading={busy || pending.syncing} onPress={syncNow} />
+          <Btn title={t('pending.sync_all', { count: pending.items.filter((item) => item.status === 'pending' || item.status === 'syncing').length })} size="lg" loading={busy || pending.syncing} onPress={syncNow} />
         </View>
       )}
     </View>

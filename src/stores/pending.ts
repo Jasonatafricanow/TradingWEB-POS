@@ -5,7 +5,14 @@ import { ApiError, getDataSource } from '@/api';
 import type { CreateOrderInput } from '@/api/types';
 import { hashPendingRequest, syncErrorSnapshot, syncPendingOrder } from '@/services/sync';
 
-export type PendingStatus = 'pending' | 'syncing' | 'blocked' | 'synced';
+/**
+ * blocked: integrity check failed or the account must sign in again.
+ * needs_reconcile: the server refused this already-completed sale. Never auto-dropped or auto-retried.
+ * A person retries it (e.g. after a server upgrade); a price-change refusal cannot clear by retry
+ * because the request is frozen, so the sale is entered in the back office and then deleted with
+ * manager approval.
+ */
+export type PendingStatus = 'pending' | 'syncing' | 'blocked' | 'needs_reconcile' | 'synced';
 
 export interface SyncErrorSnapshot {
   message: string;
@@ -109,7 +116,26 @@ export function migratePendingState(persisted: unknown, version: number): Pendin
       } satisfies PendingOrder;
     });
   }
+  if (version < 3 && Array.isArray(state.items)) {
+    // v3: what v2 parked as `blocked` is re-sorted. Oversold sales go back to `pending`, so the next
+    // sync replays them as offline facts without anyone pressing Retry. Against an old server they are
+    // refused once and land in needs_reconcile, which sync-all skips: ship the server first (TradingWEB
+    // ADR-0001, Rollout). OPERATOR_MISMATCH goes back to `pending` too: v3 waits for that cashier instead
+    // of parking the sale. Other business refusals become needs_reconcile. Only 401 and integrity
+    // failures stay blocked.
+    state.items = (state.items as PendingOrder[]).map((item) => {
+      if (item.status !== 'blocked' || !isReconcilable(item.lastError)) return item;
+      const code = item.lastError?.code;
+      const status = code === 'INSUFFICIENT_INVENTORY' || code === 'OPERATOR_MISMATCH' ? 'pending' : 'needs_reconcile';
+      return { ...item, status };
+    });
+  }
   return state as unknown as PendingState;
+}
+
+function isReconcilable(error: SyncErrorSnapshot | undefined): boolean {
+  // Everything v2 parked as blocked except the two cases that are still blocked by design.
+  return !!error && error.status !== 401 && error.code !== 'PENDING_REQUEST_INTEGRITY';
 }
 
 let seq = 0;
@@ -165,11 +191,14 @@ export const usePending = create<PendingState>()(
       syncOne: async (id) => {
         if (get().syncing) return { ok: 0, fail: 0 };
         const item = get().items.find((current) => current.id === id);
+        // needs_reconcile is retried only from here (a person pressed retry), never by syncAll.
         if (!item || item.status === 'blocked' || item.status === 'synced') return { ok: 0, fail: 0 };
 
         set({ syncing: true });
         try {
-          const queued = item.status === 'syncing' ? { ...item, status: 'pending' as const } : item;
+          const queued = item.status === 'syncing' || item.status === 'needs_reconcile'
+            ? { ...item, status: 'pending' as const }
+            : item;
           set((state) => ({
             items: state.items.map((current) => current.id === id ? { ...current, status: 'syncing' } : current),
           }));
@@ -194,7 +223,7 @@ export const usePending = create<PendingState>()(
         let fail = 0;
         try {
           for (const item of [...get().items]) {
-            if (item.status === 'blocked' || item.status === 'synced') continue;
+            if (item.status === 'blocked' || item.status === 'needs_reconcile' || item.status === 'synced') continue;
             const queued = item.status === 'syncing' ? { ...item, status: 'pending' as const } : item;
             set((state) => ({
               items: state.items.map((current) => current.id === item.id ? { ...current, status: 'syncing' } : current),
@@ -219,7 +248,7 @@ export const usePending = create<PendingState>()(
     {
       name: 'twpos-pending',
       storage: createJSONStorage(() => AsyncStorage),
-      version: 2,
+      version: 3,
       migrate: migratePendingState,
       partialize: (state) => ({ items: state.items }) as unknown as PendingState,
     }

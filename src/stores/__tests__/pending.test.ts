@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/api';
 import type { CreateOrderInput } from '@/api/types';
-import { usePending } from '../pending';
+import { migratePendingState, usePending, type PendingOrder } from '../pending';
 
 const source = vi.hoisted(() => ({ createOrder: vi.fn() }));
 
@@ -60,7 +60,7 @@ describe('pending order state machine', () => {
     source.createOrder.mockResolvedValue({ id: 'server-order-1' });
 
     await expect(usePending.getState().syncAll()).resolves.toEqual({ ok: 1, fail: 0 });
-    expect(source.createOrder).toHaveBeenCalledWith(order.request);
+    expect(source.createOrder).toHaveBeenCalledWith(order.request, { occurredAt: order.createdAt });
     expect(usePending.getState().items).toEqual([]);
   });
 
@@ -91,8 +91,8 @@ describe('pending order state machine', () => {
 
     source.createOrder.mockResolvedValue({ id: 'server-order-401' });
     await expect(usePending.getState().syncAll()).resolves.toEqual({ ok: 1, fail: 0 });
-    expect(source.createOrder).toHaveBeenCalledWith(selected.request);
-    expect(source.createOrder).not.toHaveBeenCalledWith(other.request);
+    expect(source.createOrder).toHaveBeenCalledWith(selected.request, { occurredAt: selected.createdAt });
+    expect(source.createOrder).not.toHaveBeenCalledWith(other.request, { occurredAt: other.createdAt });
   });
 
   it('does not resume a different blocked 401 record', () => {
@@ -142,7 +142,51 @@ describe('pending order state machine', () => {
     await expect(usePending.getState().syncOne(selected.id)).resolves.toEqual({ ok: 1, fail: 0 });
 
     expect(source.createOrder).toHaveBeenCalledTimes(1);
-    expect(source.createOrder).toHaveBeenCalledWith(selected.request);
+    expect(source.createOrder).toHaveBeenCalledWith(selected.request, { occurredAt: selected.createdAt });
     expect(usePending.getState().items).toEqual([other]);
+  });
+
+  it('retries a needs_reconcile sale only when a person asks, never in sync-all', async () => {
+    const parked = usePending.getState().add(input(), new ApiError('offline', 0, null, 'NETWORK', true));
+    usePending.setState({ items: [{ ...parked, status: 'needs_reconcile' }] });
+    source.createOrder.mockResolvedValue({ id: 'server-order-reconciled' });
+
+    await expect(usePending.getState().syncAll()).resolves.toEqual({ ok: 0, fail: 0 });
+    expect(source.createOrder).not.toHaveBeenCalled();
+
+    await expect(usePending.getState().syncOne(parked.id)).resolves.toEqual({ ok: 1, fail: 0 });
+    expect(usePending.getState().items).toEqual([]);
+  });
+});
+
+describe('pending store v3 migration', () => {
+  const snapshot = (status: number, code: string) => ({ message: 'x', status, code, retryable: false, occurredAt: '2026-12-05T00:00:00Z' });
+  const order = (id: string, status: number, code: string): PendingOrder => ({
+    id, idempotencyKey: id, requestHash: 'h', request: { ...input(), clientRef: id }, status: 'blocked',
+    createdAt: '2026-12-05T00:00:00Z', firstError: snapshot(status, code), lastError: snapshot(status, code),
+    attempts: 1, lastAttemptAt: null, serverOrderId: null,
+  });
+
+  it('requeues oversold and wrong-cashier sales, parks other refusals, keeps 401/integrity blocked', () => {
+    const migrated = migratePendingState({ items: [
+      order('oversold', 409, 'INSUFFICIENT_INVENTORY'),
+      order('cashier', 403, 'OPERATOR_MISMATCH'),
+      order('reauth', 401, 'AUTH_REQUIRED'),
+      order('tampered', 0, 'PENDING_REQUEST_INTEGRITY'),
+      order('unknown', 0, 'SYNC_UNKNOWN_ERROR'),
+      order('server', 500, 'INTERNAL'),
+    ] }, 2);
+    expect(migrated.items.map((item) => [item.id, item.status])).toEqual([
+      ['oversold', 'pending'], ['cashier', 'pending'], ['reauth', 'blocked'], ['tampered', 'blocked'],
+      ['unknown', 'needs_reconcile'], ['server', 'needs_reconcile'],
+    ]);
+  });
+
+  it('chains v1 -> v3 for a legacy blocked item', () => {
+    const migrated = migratePendingState({ items: [{
+      id: 'legacy-1', input: { ...input(), clientRef: 'legacy-1' }, status: 'blocked', createdAt: '2026-11-01T00:00:00Z',
+      lastError: { message: 'oversold', status: 409, code: 'INSUFFICIENT_INVENTORY', retryable: false, occurredAt: '2026-11-01T00:00:00Z' },
+    }] }, 1);
+    expect(migrated.items[0]).toMatchObject({ id: 'legacy-1', idempotencyKey: 'legacy-1', status: 'pending' });
   });
 });

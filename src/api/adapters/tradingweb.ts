@@ -29,6 +29,7 @@ import {
 import { ApiError, HttpClient } from '../client';
 import type { PosOrderDto } from '../contracts/pos';
 import { variantLabel } from '../types';
+
 import type {
   CreateOrderInput, CreatePurchaseOrderInput, Customer, LocationStock, Order, OrderItem,
   Payment, PingResult, PosDataSource, Product, ProductVariant, PurchaseOrder,
@@ -37,6 +38,13 @@ import type {
   PosSourceScope, InventoryRecord, InventoryTransferInput, InventoryTransfer,
   LocationPurpose,
 } from '../types';
+
+function isUnknownReplayFieldsError(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 400 && error.code === 'CHECKOUT_REQUEST_INVALID'
+    // Only an old server's "unknown key" refusal. A new server that rejects a malformed occurred_at
+    // must not be answered by silently resending the sale as a counter sale.
+    && /Unrecognized key/.test(error.message) && /origin|occurred_at/.test(error.message);
+}
 
 type Raw = Record<string, any>;
 const PRODUCT_CACHE_KEY = 'twpos.products.cache.v2';
@@ -733,14 +741,26 @@ export class TradingWebDataSource implements PosDataSource {
     return this.mapCustomer(unwrap(r) ?? {});
   }
 
-  async createOrder(input: CreateOrderInput): Promise<Order> {
+  async createOrder(input: CreateOrderInput, replay?: import('../types').OfflineReplay): Promise<Order> {
     const { storeId, pricingVersion } = this.getPosContext();
     if (!storeId || !pricingVersion) {
       throw new ApiError('请先完成门店 bootstrap', 0, undefined, 'POS_BOOTSTRAP_REQUIRED');
     }
     const body = buildPosCheckoutRequest(input, storeId, pricingVersion);
-    const raw = await this.http.post<{ data: PosOrderDto }>('/api/admin/pos/checkout', body);
-    return this.mapOrder(unwrap(raw));
+    if (!replay) {
+      return this.mapOrder(unwrap(await this.http.post<{ data: PosOrderDto }>('/api/admin/pos/checkout', body)));
+    }
+    try {
+      const raw = await this.http.post<{ data: PosOrderDto }>('/api/admin/pos/checkout', {
+        ...body, origin: 'offline_replay', occurred_at: replay.occurredAt,
+      });
+      return this.mapOrder(unwrap(raw));
+    } catch (error) {
+      // A server older than TradingWEB ADR-0001 rejects the two unknown fields (strict schema).
+      // Fall back to the plain request once, so the sale still syncs where stock covers it.
+      if (!isUnknownReplayFieldsError(error)) throw error;
+      return this.mapOrder(unwrap(await this.http.post<{ data: PosOrderDto }>('/api/admin/pos/checkout', body)));
+    }
   }
 
   async fetchOrders(query?: string, source: 'pos' | 'all' = 'pos'): Promise<Order[]> {
