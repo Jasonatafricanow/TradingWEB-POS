@@ -29,6 +29,7 @@ export const enSales = {
   'pending.item_meta': '{date} · {count} items · {attempts} attempts',
   'pending.conflict': 'Server conflict: order {orderNumber} was not confirmed. Verify it on the server.',
   'pending.error_safe': 'Sync could not be completed. Try again.',
+  'pending.needs_reconcile': 'This sale already happened but the server refused it. It will not retry or disappear on its own: check it in the back office (for example a price change), then press Retry now.',
   'pending.retry_now': 'Retry now',
   'pending.syncing': 'Syncing…',
   'pending.reauthenticate': 'Sign in again',

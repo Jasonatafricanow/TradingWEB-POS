@@ -733,12 +733,16 @@ export class TradingWebDataSource implements PosDataSource {
     return this.mapCustomer(unwrap(r) ?? {});
   }
 
-  async createOrder(input: CreateOrderInput): Promise<Order> {
+  async createOrder(input: CreateOrderInput, replay?: import('../types').OfflineReplay): Promise<Order> {
     const { storeId, pricingVersion } = this.getPosContext();
     if (!storeId || !pricingVersion) {
       throw new ApiError('请先完成门店 bootstrap', 0, undefined, 'POS_BOOTSTRAP_REQUIRED');
     }
     const body = buildPosCheckoutRequest(input, storeId, pricingVersion);
+    if (replay) {
+      body.origin = 'offline_replay';
+      body.occurred_at = replay.occurredAt;
+    }
     const raw = await this.http.post<{ data: PosOrderDto }>('/api/admin/pos/checkout', body);
     return this.mapOrder(unwrap(raw));
   }

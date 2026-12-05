@@ -1,0 +1,45 @@
+import { describe, expect, it, vi } from 'vitest';
+
+import { HttpClient } from '../../client';
+import { TradingWebDataSource } from '../tradingweb';
+import { IDS } from '@/test/fixtures/pos';
+import type { CreateOrderInput } from '@/api/types';
+
+// TradingWEB ADR-0001: only a queued offline sale is sent with origin=offline_replay.
+
+function source(): TradingWebDataSource {
+  return new TradingWebDataSource(
+    new HttpClient(() => ({
+      baseUrl: 'https://example.test', token: 'account-token', operatorSessionToken: 'operator-token', deviceId: 'device-1',
+    })),
+    () => ({ storeId: IDS.store, pricingVersion: 'pricing-v1' }),
+    () => ({ serverUrl: 'https://example.test', storeId: IDS.store, operatorId: IDS.staff, deviceId: 'device-1' }),
+  );
+}
+
+const sale: CreateOrderInput = {
+  clientRef: 'checkout-offline-1', staffId: IDS.staff, staffName: 'Staff', customerId: null, customerName: null, note: null,
+  currency: 'USD', discount: null, subtotalCents: 1000, discountCents: 0, taxCents: 0, totalCents: 1000,
+  items: [{ productId: IDS.product, variantId: null, name: 'Product', variantLabel: null, sku: 'SKU', unitPriceCents: 1000, qty: 1, deliveryMethod: 'in_store' }],
+  payments: [{ method: 'cash', label: 'Cash', amountCents: 1000 }],
+};
+
+async function sentBody(replay?: { occurredAt: string }): Promise<Record<string, unknown>> {
+  const fetchMock = vi.mocked(globalThis.fetch).mockRejectedValue(new TypeError('stop after capture'));
+  await source().createOrder(sale, replay).catch(() => undefined);
+  const [, init] = fetchMock.mock.calls.at(-1)!;
+  return JSON.parse(String((init as RequestInit).body));
+}
+
+describe('offline replay request', () => {
+  it('a live counter checkout carries no origin', async () => {
+    const body = await sentBody();
+    expect(body).not.toHaveProperty('origin');
+    expect(body).not.toHaveProperty('occurred_at');
+  });
+
+  it('a queued offline sale is sent as offline_replay with its sale time', async () => {
+    const body = await sentBody({ occurredAt: '2026-12-05T08:00:00.000Z' });
+    expect(body).toMatchObject({ idempotency_key: 'checkout-offline-1', origin: 'offline_replay', occurred_at: '2026-12-05T08:00:00.000Z' });
+  });
+});

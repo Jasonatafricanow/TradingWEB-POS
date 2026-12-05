@@ -175,6 +175,11 @@ export interface Order {
   promoLabel?: string | null;
 }
 
+export interface OfflineReplay {
+  /** When the sale happened on the till (the pending order's creation time). */
+  occurredAt: string;
+}
+
 export interface CreateOrderInput {
   /** 客户端幂等键：服务端按此去重，防止断网重传导致重复订单（见 BACKEND_API.md） */
   clientRef?: string;
@@ -432,7 +437,8 @@ export interface PosDataSource {
   findByBarcode(code: string): Promise<{ product: Product; variant: ProductVariant | null } | null>;
   fetchCustomers(query?: string): Promise<Customer[]>;
   createCustomer(input: { name: string; email?: string; phone?: string }): Promise<Customer>;
-  createOrder(input: CreateOrderInput): Promise<Order>;
+  /** `replay` marks an order the till already completed offline (receipt printed, payment taken). */
+  createOrder(input: CreateOrderInput, replay?: OfflineReplay): Promise<Order>;
   fetchOrders(query?: string, source?: 'pos' | 'all'): Promise<Order[]>;
   fetchOrdersPage(query: OrderPageQuery): Promise<Page<Order>>;
   fetchRangeReport(query: PosReportQuery): Promise<PosRangeReport>;

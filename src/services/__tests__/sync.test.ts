@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/api';
 import type { CreateOrderInput, PosDataSource } from '@/api/types';
 import type { PendingOrder } from '@/stores/pending';
-import { canAutoSyncPending, classifySyncError, shouldQueuePendingOrder, syncPendingOrder } from '../sync';
+import { canAutoSyncPending, classifyReplayError, classifySyncError, shouldQueuePendingOrder, syncPendingOrder } from '../sync';
 
 const mockGetSyncHmacKey = vi.fn<() => Promise<string | null>>();
 
@@ -95,6 +95,16 @@ describe('classifySyncError', () => {
   });
 });
 
+describe('classifyReplayError', () => {
+  it('never turns a refused offline sale into a dead end', () => {
+    expect(classifyReplayError(new ApiError('offline', 0, null, 'NETWORK', true))).toBe('retry');
+    expect(classifyReplayError(new ApiError('expired', 401, null, 'AUTH_REQUIRED', false))).toBe('reauth');
+    expect(classifyReplayError(new ApiError('mismatch', 403, null, 'OPERATOR_MISMATCH', false))).toBe('wait');
+    expect(classifyReplayError(new ApiError('price', 409, null, 'PRICING_CHANGED', false))).toBe('reconcile');
+    expect(classifyReplayError(new ApiError('unknown', 0, null, 'SYNC_UNKNOWN_ERROR', false))).toBe('reconcile');
+  });
+});
+
 describe('syncPendingOrder', () => {
   beforeEach(() => {
     mockGetSyncHmacKey.mockReset().mockResolvedValue(null);
@@ -116,12 +126,28 @@ describe('syncPendingOrder', () => {
     expect(result).toMatchObject({ status: 'blocked', attempts: 1, lastError: { status: 401 } });
   });
 
-  it.each([404, 409])('blocks non-retryable HTTP %i conflicts', async (status) => {
+  it.each([404, 409])('keeps a sale the server refused (HTTP %i) as needs_reconcile, never dropped', async (status) => {
     const createOrder = vi.fn().mockRejectedValue(new ApiError('conflict', status, null, 'CONFLICT', false));
 
     const result = await syncPendingOrder(pendingOrder(), { createOrder } as unknown as PosDataSource);
 
-    expect(result).toMatchObject({ status: 'blocked', attempts: 1, lastError: { status } });
+    expect(result).toMatchObject({ status: 'needs_reconcile', attempts: 1, lastError: { status } });
+  });
+
+  it('replays every queued order as an offline fact with its sale time', async () => {
+    const createOrder = vi.fn().mockResolvedValue({ id: 'server-order-1' });
+
+    await syncPendingOrder(pendingOrder(), { createOrder } as unknown as PosDataSource);
+
+    expect(createOrder).toHaveBeenCalledWith(request, { occurredAt: pendingOrder().createdAt });
+  });
+
+  it('waits in pending when replayed under another cashier session', async () => {
+    const createOrder = vi.fn().mockRejectedValue(new ApiError('mismatch', 403, null, 'OPERATOR_MISMATCH', false));
+
+    const result = await syncPendingOrder(pendingOrder(), { createOrder } as unknown as PosDataSource);
+
+    expect(result).toMatchObject({ status: 'pending', lastError: { code: 'OPERATOR_MISMATCH' } });
   });
 
   it('records the server order ID when an idempotent replay succeeds', async () => {
@@ -129,7 +155,7 @@ describe('syncPendingOrder', () => {
 
     const result = await syncPendingOrder(pendingOrder(), { createOrder } as unknown as PosDataSource);
 
-    expect(createOrder).toHaveBeenCalledWith(request);
+    expect(createOrder).toHaveBeenCalledWith(request, { occurredAt: '2026-07-17T00:00:00.000Z' });
     expect(result).toMatchObject({ status: 'synced', serverOrderId: 'server-order-7', attempts: 1 });
   });
 
@@ -161,7 +187,7 @@ describe('syncPendingOrder', () => {
 
     const result = await syncPendingOrder(pendingOrder(), { createOrder } as unknown as PosDataSource);
 
-    expect(createOrder).toHaveBeenCalledWith(request);
+    expect(createOrder).toHaveBeenCalledWith(request, { occurredAt: '2026-07-17T00:00:00.000Z' });
     expect(result).toMatchObject({ status: 'synced', serverOrderId: 'server-order-8' });
     expect(result.requestHash).toMatch(/^hmac-[0-9a-f]{64}$/);
   });
@@ -202,7 +228,7 @@ describe('syncPendingOrder', () => {
 
     const result = await syncPendingOrder(order, { createOrder } as unknown as PosDataSource);
 
-    expect(createOrder).toHaveBeenCalledWith(request);
+    expect(createOrder).toHaveBeenCalledWith(request, { occurredAt: '2026-07-17T00:00:00.000Z' });
     expect(result).toMatchObject({ status: 'synced', requestHash });
   });
 });

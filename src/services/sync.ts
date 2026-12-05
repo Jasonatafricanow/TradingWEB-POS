@@ -7,6 +7,24 @@ import { hmacSha256Hex } from '@/utils/hash';
 
 export type SyncDecision = 'retry' | 'reauth' | 'block';
 
+/**
+ * What to do with a queued offline sale after a failed replay. The sale already happened, so a
+ * server rejection must never make it disappear (TradingWEB ADR-0001):
+ * - `retry`: transient (network, 5xx, retryable) → stays pending, retried automatically.
+ * - `wait`: replayed under the wrong cashier session → stays pending until the seller signs in.
+ * - `reauth`: account session expired → blocked until re-authentication (unchanged).
+ * - `reconcile`: the server refused the sale itself (e.g. price changed) → kept as
+ *   needs_reconcile, not retried automatically, retry or manager-approved delete only by hand.
+ */
+export type ReplayDecision = 'retry' | 'wait' | 'reauth' | 'reconcile';
+
+export function classifyReplayError(error: ApiError): ReplayDecision {
+  if (error.status === 401) return 'reauth';
+  if (error.code === 'OPERATOR_MISMATCH') return 'wait';
+  if (error.retryable) return 'retry';
+  return 'reconcile';
+}
+
 export interface PendingAutoSyncEligibility {
   pendingCount: number;
   dataSource: 'mock' | 'tradingweb';
@@ -118,7 +136,8 @@ export async function syncPendingOrder(order: PendingOrder, source: PosDataSourc
   };
 
   try {
-    const serverOrder = await source.createOrder(attempting.request);
+    // Every queued order is a sale the till already completed, so it is replayed as a fact.
+    const serverOrder = await source.createOrder(attempting.request, { occurredAt: order.createdAt });
     return {
       ...attempting,
       status: 'synced',
@@ -126,11 +145,13 @@ export async function syncPendingOrder(order: PendingOrder, source: PosDataSourc
     };
   } catch (caught) {
     const error = failClosedError(caught);
-    const decision = classifySyncError(error);
+    const decision = classifyReplayError(error);
     void recordTelemetry({ type: 'sync_failed', code: error.code ?? `HTTP_${error.status}`, pendingCount }).catch(() => {});
     return {
       ...attempting,
-      status: decision === 'retry' ? 'pending' : 'blocked',
+      status: decision === 'retry' || decision === 'wait'
+        ? 'pending'
+        : decision === 'reauth' ? 'blocked' : 'needs_reconcile',
       lastError: syncErrorSnapshot(error),
     };
   }

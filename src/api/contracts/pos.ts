@@ -31,6 +31,12 @@ export interface PosCheckoutRequestV1 {
     amount: string;
     reference: string | null;
   }[];
+  /**
+   * Set only when replaying a sale the till already completed offline. The server then records it
+   * even if stock ran out meanwhile (TradingWEB ADR-0001). Not part of the sale's idempotency hash.
+   */
+  origin?: 'counter' | 'offline_replay';
+  occurred_at?: string;
 }
 
 export interface PosOrderDto {
