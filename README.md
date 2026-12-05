@@ -29,6 +29,8 @@ npx expo start    # choose "Demo mode" on the login screen: built-in fictional c
 
 ## Runtime shape
 
+One-page map (module dependencies, server contract, pitfalls already hit): [ARCHITECTURE.md](ARCHITECTURE.md).
+
 ```mermaid
 flowchart TB
   U["cashier / scanner / local UI"] --> L["cart + shift +<br/>local pending state"]
