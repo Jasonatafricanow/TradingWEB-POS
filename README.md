@@ -1,5 +1,12 @@
 # TradingWEB POS
 
+[![quality](https://github.com/Jasonatafricanow/TradingWEB-POS/actions/workflows/quality.yml/badge.svg?branch=main)](https://github.com/Jasonatafricanow/TradingWEB-POS/actions/workflows/quality.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+![Expo](https://img.shields.io/badge/Expo-SDK%2053-000020?logo=expo&logoColor=white)
+![React Native](https://img.shields.io/badge/React%20Native-0.79-61DAFB?logo=react&logoColor=black)
+
+**The in-store register for TradingWEB: keeps selling when the network drops, and never turns a retry into a second order.**
+
 TradingWEB POS is a React Native / Expo client for store-side sales workflows that connect
 to TradingWEB. The project focuses on three engineering problems:
 
@@ -9,6 +16,13 @@ to TradingWEB. The project focuses on three engineering problems:
 
 It includes a local demo/mock mode, but demo completeness should not be read as proof that
 every live hardware/payment path has been field-validated.
+
+```bash
+npm ci
+npx expo start    # choose "Demo mode" on the login screen: built-in fictional catalog and staff
+```
+
+---
 
 ## Runtime shape
 
