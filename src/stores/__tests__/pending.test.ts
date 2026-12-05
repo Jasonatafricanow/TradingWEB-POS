@@ -172,9 +172,20 @@ describe('pending store v3 migration', () => {
       order('oversold', 409, 'INSUFFICIENT_INVENTORY'),
       order('reauth', 401, 'AUTH_REQUIRED'),
       order('tampered', 0, 'PENDING_REQUEST_INTEGRITY'),
+      order('unknown', 0, 'SYNC_UNKNOWN_ERROR'),
+      order('server', 500, 'INTERNAL'),
     ] }, 2);
     expect(migrated.items.map((item) => [item.id, item.status])).toEqual([
       ['oversold', 'needs_reconcile'], ['reauth', 'blocked'], ['tampered', 'blocked'],
+      ['unknown', 'needs_reconcile'], ['server', 'needs_reconcile'],
     ]);
+  });
+
+  it('chains v1 -> v3 for a legacy blocked item', () => {
+    const migrated = migratePendingState({ items: [{
+      id: 'legacy-1', input: { ...input(), clientRef: 'legacy-1' }, status: 'blocked', createdAt: '2026-11-01T00:00:00Z',
+      lastError: { message: 'oversold', status: 409, code: 'INSUFFICIENT_INVENTORY', retryable: false, occurredAt: '2026-11-01T00:00:00Z' },
+    }] }, 1);
+    expect(migrated.items[0]).toMatchObject({ id: 'legacy-1', idempotencyKey: 'legacy-1', status: 'needs_reconcile' });
   });
 });

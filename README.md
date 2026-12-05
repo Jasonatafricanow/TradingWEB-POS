@@ -50,8 +50,8 @@ A queued sale is replayed as a fact (`origin: offline_replay`), not a new reques
 meanwhile, the server still records the order and payment and opens a reconciliation task for the
 shortfall ([TradingWEB ADR-0001](https://github.com/Jasonatafricanow/TradingWEB/blob/main/docs/adr/ADR-0001-offline-sale-is-a-fact.md)).
 If the server refuses it for another reason (for example a price change), the till keeps it as
-`needs_reconcile` instead of letting it fall out of the books. Deploy the server change first: an older
-server rejects the two new fields.
+`needs_reconcile` instead of letting it fall out of the books. Against an older server that does not
+know the two new fields, the till retries once without them, so sales still sync where stock covers them.
 
 ## Hardware abstraction
 

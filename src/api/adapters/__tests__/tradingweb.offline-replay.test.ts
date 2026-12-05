@@ -42,4 +42,17 @@ describe('offline replay request', () => {
     const body = await sentBody({ occurredAt: '2026-12-05T08:00:00.000Z' });
     expect(body).toMatchObject({ idempotency_key: 'checkout-offline-1', origin: 'offline_replay', occurred_at: '2026-12-05T08:00:00.000Z' });
   });
+
+  it('falls back once to the plain request when an older server rejects the new fields', async () => {
+    const fetchMock = vi.mocked(globalThis.fetch)
+      .mockResolvedValueOnce(new Response(JSON.stringify({ error: {
+        code: 'CHECKOUT_REQUEST_INVALID', message: "request: Unrecognized key(s) in object: 'origin', 'occurred_at'", retryable: false,
+      } }), { status: 400, headers: { 'Content-Type': 'application/json' } }))
+      .mockRejectedValueOnce(new TypeError('stop after capture'));
+    await source().createOrder(sale, { occurredAt: '2026-12-05T08:00:00.000Z' }).catch(() => undefined);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const second = JSON.parse(String((fetchMock.mock.calls[1][1] as RequestInit).body));
+    expect(second).not.toHaveProperty('origin');
+    expect(second.idempotency_key).toBe('checkout-offline-1');
+  });
 });

@@ -13,8 +13,8 @@ export type SyncDecision = 'retry' | 'reauth' | 'block';
  * - `retry`: transient (network, 5xx, retryable) → stays pending, retried automatically.
  * - `wait`: replayed under the wrong cashier session → stays pending until the seller signs in.
  * - `reauth`: account session expired → blocked until re-authentication (unchanged).
- * - `reconcile`: the server refused the sale itself (e.g. price changed) → kept as
- *   needs_reconcile, not retried automatically, retry or manager-approved delete only by hand.
+ * - `reconcile`: the server refused the sale itself (e.g. price changed) or the error is unknown →
+ *   kept as needs_reconcile, not retried automatically; retry or manager-approved delete by hand.
  */
 export type ReplayDecision = 'retry' | 'wait' | 'reauth' | 'reconcile';
 

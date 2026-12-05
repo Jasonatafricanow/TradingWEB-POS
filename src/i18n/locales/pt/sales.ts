@@ -31,7 +31,7 @@ export const ptSales = {
   'pending.item_meta': '{date} · {count} itens · {attempts} tentativas',
   'pending.conflict': 'Conflito no servidor: o pedido {orderNumber} não foi confirmado. Verifique-o no servidor.',
   'pending.error_safe': 'Não foi possível concluir a sincronização. Tente novamente.',
-  'pending.needs_reconcile': 'Esta venda já aconteceu, mas o servidor a recusou. Ela não será reenviada nem apagada automaticamente: verifique no back office (por exemplo, uma mudança de preço) e toque em Tentar novamente.',
+  'pending.needs_reconcile': 'Esta venda já aconteceu, mas o servidor a recusou. Ela fica aqui e nunca é reenviada nem apagada automaticamente. Você pode tocar em Tentar novamente; se o preço mudou nesse meio-tempo, isso não resolve: registre a venda no back office e depois apague-a aqui com aprovação do gerente.',
   'pending.retry_now': 'Tentar novamente',
   'pending.syncing': 'Sincronizando…',
   'pending.reauthenticate': 'Iniciar sessão novamente',

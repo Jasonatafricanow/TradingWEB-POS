@@ -7,8 +7,10 @@ import { hashPendingRequest, syncErrorSnapshot, syncPendingOrder } from '@/servi
 
 /**
  * blocked: integrity check failed or the account must sign in again.
- * needs_reconcile: the server refused this already-completed sale; a person retries it after the
- * cause is fixed (e.g. price list) or a manager deletes it with approval. Never auto-dropped.
+ * needs_reconcile: the server refused this already-completed sale. Never auto-dropped or auto-retried.
+ * A person retries it (e.g. after a server upgrade); a price-change refusal cannot clear by retry
+ * because the request is frozen, so the sale is entered in the back office and then deleted with
+ * manager approval.
  */
 export type PendingStatus = 'pending' | 'syncing' | 'blocked' | 'needs_reconcile' | 'synced';
 
@@ -115,8 +117,9 @@ export function migratePendingState(persisted: unknown, version: number): Pendin
     });
   }
   if (version < 3 && Array.isArray(state.items)) {
-    // v3: business rejections that v2 parked as `blocked` (oversell, price change…) become
-    // needs_reconcile, which can be retried by hand now that the server accepts oversold replays.
+    // v3: sales v2 parked as `blocked` (oversell, price change, unknown errors) become needs_reconcile,
+    // which can be retried by hand now that the server accepts oversold replays. Only 401 and
+    // integrity failures stay blocked.
     state.items = (state.items as PendingOrder[]).map((item) =>
       item.status === 'blocked' && isReconcilable(item.lastError) ? { ...item, status: 'needs_reconcile' } : item);
   }
@@ -124,8 +127,8 @@ export function migratePendingState(persisted: unknown, version: number): Pendin
 }
 
 function isReconcilable(error: SyncErrorSnapshot | undefined): boolean {
-  return !!error && error.status >= 400 && error.status < 500 && error.status !== 401
-    && error.code !== 'PENDING_REQUEST_INTEGRITY';
+  // Everything v2 parked as blocked except the two cases that are still blocked by design.
+  return !!error && error.status !== 401 && error.code !== 'PENDING_REQUEST_INTEGRITY';
 }
 
 let seq = 0;

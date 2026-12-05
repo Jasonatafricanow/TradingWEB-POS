@@ -163,7 +163,7 @@ export default function Pending() {
       />
       {pending.items.length > 0 && (
         <View style={{ position: 'absolute', bottom: 0, left: 0, right: 0, padding: 14, paddingBottom: 20, backgroundColor: colors.card, borderTopWidth: 1, borderColor: colors.border }}>
-          <Btn title={t('pending.sync_all', { count: pending.items.length })} size="lg" loading={busy || pending.syncing} onPress={syncNow} />
+          <Btn title={t('pending.sync_all', { count: pending.items.filter((item) => item.status === 'pending' || item.status === 'syncing').length })} size="lg" loading={busy || pending.syncing} onPress={syncNow} />
         </View>
       )}
     </View>

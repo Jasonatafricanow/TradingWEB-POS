@@ -122,7 +122,7 @@ X-POS-Device-ID: <Android installation ID，禁止使用 IMEI/序列号/广告 I
 
 服务端从数据库读取权威商品/变体价，校验 store currency、pricing version、履约、折扣上限和 `sum(payments) === total`。客户端上传的 `pricing_preview` 只用于漂移检测；不一致返回 HTTP 409 `PRICING_CHANGED` 并在 `details` 返回新权威金额，不创建订单。
 
-**离线补传（TradingWEB ADR-0001）**：待同步队列里的单在重放时额外带 `"origin": "offline_replay"` 和 `"occurred_at": "<收银时刻 RFC3339>"`。这表示"一笔已经发生的销售"，服务端不再因库存不足拒收：照常写订单和支付，库存允许扣成负数，并为差额开一条 `inventory_shortfall` 后台待办。两个字段不参与幂等摘要，所以首次超时（可能已入账）的请求和之后的补传是同一笔。现场收银不带这两个字段，库存不足仍然 409 `INSUFFICIENT_INVENTORY`。补传仍可能因改价（`PRICING_CHANGED` / `PRICING_VERSION_CHANGED`）等原因被拒，客户端把这类单标成 `needs_reconcile`：保留、不自动重试、可手动重试，删除仍需店长审批。
+**离线补传（TradingWEB ADR-0001）**：待同步队列里的单在重放时额外带 `"origin": "offline_replay"` 和 `"occurred_at": "<收银时刻 RFC3339>"`。这表示"一笔已经发生的销售"，服务端不再因库存不足拒收：照常写订单和支付，库存允许扣成负数，并为差额开一条 `inventory_shortfall` 后台待办。两个字段不参与幂等摘要，所以首次超时（可能已入账）的请求和之后的补传是同一笔。现场收银不带这两个字段，库存不足仍然 409 `INSUFFICIENT_INVENTORY`。补传仍可能因改价（`PRICING_CHANGED`）等原因被拒，客户端把这类单标成 `needs_reconcile`：保留、不自动重试、可手动重试，删除仍需店长审批。改价导致的拒收重试也不会成功（请求体冻结并有 HMAC），需要在后台补录后再删。旧服务端（不认识这两个字段，返回 400 `CHECKOUT_REQUEST_INVALID`）时，客户端去掉这两个字段重发一次。
 
 首次成功返回 HTTP 201 `{ "data": PosOrderDto }`。同 key + 同规范化 SHA-256 请求摘要重放相同 DTO；同 key + 不同摘要返回 409 `IDEMPOTENCY_KEY_REUSED`。订单、明细、每笔支付、库存流水和 timeline 在同一数据库事务内提交。
 

@@ -29,6 +29,7 @@ import {
 import { ApiError, HttpClient } from '../client';
 import type { PosOrderDto } from '../contracts/pos';
 import { variantLabel } from '../types';
+
 import type {
   CreateOrderInput, CreatePurchaseOrderInput, Customer, LocationStock, Order, OrderItem,
   Payment, PingResult, PosDataSource, Product, ProductVariant, PurchaseOrder,
@@ -37,6 +38,11 @@ import type {
   PosSourceScope, InventoryRecord, InventoryTransferInput, InventoryTransfer,
   LocationPurpose,
 } from '../types';
+
+function isUnknownReplayFieldsError(error: unknown): boolean {
+  return error instanceof ApiError && error.status === 400 && error.code === 'CHECKOUT_REQUEST_INVALID'
+    && /origin|occurred_at/.test(error.message);
+}
 
 type Raw = Record<string, any>;
 const PRODUCT_CACHE_KEY = 'twpos.products.cache.v2';
@@ -739,12 +745,20 @@ export class TradingWebDataSource implements PosDataSource {
       throw new ApiError('请先完成门店 bootstrap', 0, undefined, 'POS_BOOTSTRAP_REQUIRED');
     }
     const body = buildPosCheckoutRequest(input, storeId, pricingVersion);
-    if (replay) {
-      body.origin = 'offline_replay';
-      body.occurred_at = replay.occurredAt;
+    if (!replay) {
+      return this.mapOrder(unwrap(await this.http.post<{ data: PosOrderDto }>('/api/admin/pos/checkout', body)));
     }
-    const raw = await this.http.post<{ data: PosOrderDto }>('/api/admin/pos/checkout', body);
-    return this.mapOrder(unwrap(raw));
+    try {
+      const raw = await this.http.post<{ data: PosOrderDto }>('/api/admin/pos/checkout', {
+        ...body, origin: 'offline_replay', occurred_at: replay.occurredAt,
+      });
+      return this.mapOrder(unwrap(raw));
+    } catch (error) {
+      // A server older than TradingWEB ADR-0001 rejects the two unknown fields (strict schema).
+      // Fall back to the plain request once, so the sale still syncs where stock covers it.
+      if (!isUnknownReplayFieldsError(error)) throw error;
+      return this.mapOrder(unwrap(await this.http.post<{ data: PosOrderDto }>('/api/admin/pos/checkout', body)));
+    }
   }
 
   async fetchOrders(query?: string, source: 'pos' | 'all' = 'pos'): Promise<Order[]> {
