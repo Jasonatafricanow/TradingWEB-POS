@@ -1,5 +1,12 @@
 # TradingWEB POS
 
+[![quality](https://github.com/Jasonatafricanow/TradingWEB-POS/actions/workflows/quality.yml/badge.svg?branch=main)](https://github.com/Jasonatafricanow/TradingWEB-POS/actions/workflows/quality.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+![Expo](https://img.shields.io/badge/Expo-SDK%2053-000020?logo=expo&logoColor=white)
+![React Native](https://img.shields.io/badge/React%20Native-0.79-61DAFB?logo=react&logoColor=black)
+
+**The in-store register for TradingWEB: keeps selling when the network drops, and never turns a retry into a second order.**
+
 TradingWEB POS is a React Native / Expo client for store-side sales workflows that connect
 to TradingWEB. The project focuses on three engineering problems:
 
@@ -13,21 +20,21 @@ every live hardware/payment path has been field-validated.
 <p align="center"><img src="docs/images/demo-mode.jpg" width="820" alt="TradingWEB POS demo mode: staff PIN, register, cart"></p>
 <p align="center"><sub>Built-in demo mode with its fictional catalog and staff, rendered with Expo web at a phone-sized viewport: staff PIN unlock, register, cart. Layout matches the app; the device build adds scanner/printer adapters.</sub></p>
 
+```bash
+npm ci
+npx expo start    # choose "Demo mode" on the login screen: built-in fictional catalog and staff
+```
+
+---
+
 ## Runtime shape
 
-```text
-cashier / scanner / local UI
-          |
-          v
-cart + shift + local pending state
-          |
-          +--> hardware adapters (scanner / receipt / print)
-          |
-          v
-TradingWEB API adapter
-          |
-          v
-server-side order / inventory authority
+```mermaid
+flowchart TB
+  U["cashier / scanner / local UI"] --> L["cart + shift +<br/>local pending state"]
+  L --> HW["hardware adapters<br/>scanner / receipt / print"]
+  L --> A["TradingWEB API adapter<br/>retries carry a client_ref<br/>idempotency key"]
+  A --> S[("server-side order /<br/>inventory authority")]
 ```
 
 ## Offline and retry boundary
