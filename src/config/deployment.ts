@@ -1,4 +1,5 @@
 import { CURRENCY_SYMBOL, type Currency } from '@/utils/money';
+import { parseAllowedDataSource } from '@/api/dataSourcePolicy';
 
 /**
  * 通用部署配置模块（2026-08-12 新增）
@@ -75,7 +76,8 @@ function envConfig(): Partial<BuildConfig> {
   const currency = normalizeCurrency(e.POS_DEFAULT_CURRENCY);
   if (currency) c.currency = currency;
   if (e.POS_DEFAULT_TAX_BPS) c.taxRateBps = Number(e.POS_DEFAULT_TAX_BPS) || 0;
-  if (e.POS_DEFAULT_SOURCE === 'tradingweb' || e.POS_DEFAULT_SOURCE === 'mock') c.dataSource = e.POS_DEFAULT_SOURCE;
+  const envSource = parseAllowedDataSource(e.POS_DEFAULT_SOURCE);
+  if (envSource) c.dataSource = envSource;
   return c;
 }
 
@@ -127,7 +129,8 @@ export function parseRuntimeConfig(text: string): RuntimeConfig | null {
       if (typeof obj.storeName === 'string') out.storeName = obj.storeName.trim();
       if (typeof obj.storeAddress === 'string') out.storeAddress = obj.storeAddress.trim();
       if (typeof obj.storeFooter === 'string') out.storeFooter = obj.storeFooter.trim();
-      if (obj.dataSource === 'mock' || obj.dataSource === 'tradingweb') out.dataSource = obj.dataSource;
+      const parsedSource = parseAllowedDataSource(obj.dataSource);
+      if (parsedSource) out.dataSource = parsedSource;
       return out;
     } catch {
       return null;
@@ -164,9 +167,11 @@ export function parseRuntimeConfig(text: string): RuntimeConfig | null {
       case 'storeName': case 'store_name': out.storeName = value; break;
       case 'storeAddress': case 'store_address': out.storeAddress = value; break;
       case 'storeFooter': case 'store_footer': out.storeFooter = value; break;
-      case 'dataSource': case 'source':
-        if (value === 'mock' || value === 'tradingweb') out.dataSource = value;
+      case 'dataSource': case 'source': {
+        const parsedSource = parseAllowedDataSource(value);
+        if (parsedSource) out.dataSource = parsedSource;
         break;
+      }
       default: break;
     }
   }

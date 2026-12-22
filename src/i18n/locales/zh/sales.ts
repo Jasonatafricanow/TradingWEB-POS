@@ -108,6 +108,7 @@ export const zhSales = {
   'checkout.remove_payment_accessibility': '移除 {label} 支付',
   'checkout.payment_label_with_ref': '{label}（{ref}）',
   'checkout.pickup_past': '预计取货时间不能早于当前时间',
+  'checkout.auto_print_failed': '自动打印小票失败（{reason}），可点击下方「打印小票」重试。',
   'cart.cart_discount_active': '整单折扣 ✓',
   'cart.cart_discount': '整单折扣',
   'cart.note_active': '备注 ✓',

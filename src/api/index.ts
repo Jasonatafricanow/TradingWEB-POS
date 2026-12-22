@@ -10,6 +10,7 @@ import {
   getUsableOperatorSessionStaffId,
 } from '@/services/operatorSession';
 import { normalizePosSourceScope } from '@/services/sourceIdentity';
+export { isDemoModeEnabled } from './dataSourcePolicy';
 
 let http: HttpClient | null = null;
 let mock: MockDataSourceType | null = null;
@@ -28,11 +29,12 @@ function getHttp(): HttpClient {
 }
 
 function getMock(): MockDataSourceType {
-  if (!mock) {
+  if (process.env.EXPO_PUBLIC_ENABLE_MOCK === 'true') {
     const { MockDataSource } = require('./adapters/mock') as typeof import('./adapters/mock');
-    mock = new MockDataSource();
+    mock ??= new MockDataSource();
+    return mock;
   }
-  return mock;
+  throw new Error('Demo mode is disabled in this build');
 }
 export function getCurrentPosSourceScope(): PosSourceScope | null {
   const settings = useSettings.getState();

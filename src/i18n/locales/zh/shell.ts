@@ -87,6 +87,7 @@ export const zhShell = {
   'auth.enter_demo': '进入演示模式',
   'auth.select_staff_pin': '选择员工并输入 PIN',
   'auth.default_pin_warning': '⚠ 该本地演示员工使用默认 PIN',
+  'auth.token_persist_warning': '⚠ 登录凭证未能持久化保存（{reason}），重启应用后可能需要重新登录。',
   'auth.store_uuid': '门店 UUID',
   'auth.unlock': '解锁',
   'auth.sign_out': '退出登录',

@@ -108,6 +108,7 @@ export const ptSales = {
   'checkout.remove_payment_accessibility': 'Remover pagamento por {label}',
   'checkout.payment_label_with_ref': '{label} ({ref})',
   'checkout.pickup_past': 'A hora de recolha não pode ser no passado.',
+  'checkout.auto_print_failed': 'Falha na impressão automática do recibo ({reason}). Toque em imprimir para tentar novamente.',
   'cart.cart_discount_active': 'Desconto do pedido ✓',
   'cart.cart_discount': 'Desconto do pedido',
   'cart.note_active': 'Observação ✓',

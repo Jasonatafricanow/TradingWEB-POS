@@ -106,6 +106,7 @@ export const enSales = {
   'checkout.remove_payment_accessibility': 'Remove {label} payment',
   'checkout.payment_label_with_ref': '{label} ({ref})',
   'checkout.pickup_past': 'The pickup time cannot be in the past.',
+  'checkout.auto_print_failed': 'Automatic receipt printing failed ({reason}). Tap Print Receipt to retry.',
   'cart.cart_discount_active': 'Order discount ✓',
   'cart.cart_discount': 'Order discount',
   'cart.note_active': 'Note ✓',

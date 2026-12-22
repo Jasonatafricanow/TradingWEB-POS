@@ -9,6 +9,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { getDataSourceByKind, localizedErrorMessage } from '@/api';
+import { dataSourceOptions, resolveEnabledDataSource } from '@/api/dataSourcePolicy';
 import type { EntityId } from '@/api';
 import { BrandHeader } from '@/components/BrandHeader';
 import { Btn, Card, Field, Segment, Tag } from '@/components/ui';
@@ -79,12 +80,13 @@ export default function Login() {
   const reauthPendingId = typeof routeParams.reauthPendingId === 'string' ? routeParams.reauthPendingId : null;
   const auth = useAuth();
   const settings = useSettings();
+  const activeDataSource = resolveEnabledDataSource(settings.dataSource);
   const cartBusinessCount = useCart((state) => state.lines.length + state.holds.length + (state.exchange ? 1 : 0));
   const pendingCount = usePending((state) => state.items.length);
   const businessStateCount = cartBusinessCount + pendingCount;
   const financialStateCount = useShift(serverFinancialStateCount);
 
-  const [mode, setMode] = useState<'mock' | 'tradingweb'>(settings.dataSource);
+  const [mode, setMode] = useState<'mock' | 'tradingweb'>(activeDataSource);
   const [serverUrl, setServerUrl] = useState(settings.serverUrl || 'https://');
   const [storeId, setStoreId] = useState(settings.storeId ?? '');
   const [email, setEmail] = useState('');
@@ -108,7 +110,7 @@ export default function Login() {
     setBusy(true);
     try {
       if (!canSwitchSource(
-        { dataSource: settings.dataSource, serverUrl: settings.serverUrl, storeId: settings.storeId },
+        { dataSource: activeDataSource, serverUrl: settings.serverUrl, storeId: settings.storeId },
         { dataSource: mode, serverUrl: serverUrl.trim(), storeId: mode === 'tradingweb' ? settings.storeId : null },
         businessStateCount,
         financialStateCount,
@@ -148,15 +150,15 @@ export default function Login() {
     try {
       const resolvedStoreId = target.storeId ?? storeId.trim() ?? settings.storeId;
       if (!canSwitchSource(
-        { dataSource: settings.dataSource, serverUrl: settings.serverUrl, storeId: settings.storeId },
-        { dataSource: settings.dataSource, serverUrl: settings.serverUrl, storeId: resolvedStoreId || null },
+        { dataSource: activeDataSource, serverUrl: settings.serverUrl, storeId: settings.storeId },
+        { dataSource: activeDataSource, serverUrl: settings.serverUrl, storeId: resolvedStoreId || null },
         businessStateCount,
         financialStateCount,
       )) {
         Alert.alert(t('auth.cannot_switch_store_title'), t('auth.cannot_switch_store_body'));
         return;
       }
-      const r = settings.dataSource === 'tradingweb'
+      const r = activeDataSource === 'tradingweb'
         ? resolvedStoreId
           ? await completeTradingWebUnlock(
               getDataSourceByKind('tradingweb'), target, pin, resolvedStoreId,
@@ -164,7 +166,7 @@ export default function Login() {
           : { ok: false, message: t('auth.store_required') }
         : auth.unlock(target.id, pin);
       if (r.ok) {
-        if (settings.dataSource === 'tradingweb' && reauthPendingId) {
+        if (activeDataSource === 'tradingweb' && reauthPendingId) {
           usePending.getState().resumeAfterReauthentication(reauthPendingId);
         }
         setPin('');
@@ -198,7 +200,7 @@ export default function Login() {
             });
             break;
         }
-      } else if (settings.dataSource === 'tradingweb' && !resolvedStoreId) {
+      } else if (activeDataSource === 'tradingweb' && !resolvedStoreId) {
         failureMessage = t('auth.store_required');
       }
       Alert.alert(t('auth.unlock_failed'), failureMessage);
@@ -218,10 +220,10 @@ export default function Login() {
         {!signedIn ? (
           <Card style={{ borderRadius: radius.lg, padding: 18, ...shadow.card }}>
             <Segment
-              options={[
-                { value: 'tradingweb' as const, label: t('auth.source_tradingweb') },
-                { value: 'mock' as const, label: t('auth.source_demo') },
-              ]}
+              options={dataSourceOptions({
+                tradingweb: t('auth.source_tradingweb'),
+                demo: t('auth.source_demo'),
+              })}
               value={mode}
               onChange={setMode}
             />
@@ -242,7 +244,7 @@ export default function Login() {
           <Card style={{ borderRadius: radius.lg, padding: 18, ...shadow.card }}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 14 }}>
               <Text style={{ fontSize: font.lg, fontWeight: '700', color: colors.text }}>{t('auth.select_staff_pin')}</Text>
-              <Tag text={settings.dataSource === 'tradingweb' ? 'TradingWEB' : t('auth.source_demo')} tone={settings.dataSource === 'tradingweb' ? 'primary' : 'warn'} />
+              <Tag text={activeDataSource === 'tradingweb' ? 'TradingWEB' : t('auth.source_demo')} tone={activeDataSource === 'tradingweb' ? 'primary' : 'warn'} />
             </View>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
               {auth.staffList.map((s) => {
@@ -283,7 +285,12 @@ export default function Login() {
                 {t('auth.default_pin_warning')}
               </Text>
             )}
-            {settings.dataSource === 'tradingweb' && !selectedStaff?.storeId && (
+            {auth.tokenPersistError && (
+              <Text testID="token-persist-warning" style={{ color: colors.warn, textAlign: 'center', fontSize: font.xs, marginBottom: 8 }}>
+                {t('auth.token_persist_warning', { reason: auth.tokenPersistError })}
+              </Text>
+            )}
+            {activeDataSource === 'tradingweb' && !selectedStaff?.storeId && (
               <Field
                 label={t('auth.store_uuid')}
                 value={storeId}
