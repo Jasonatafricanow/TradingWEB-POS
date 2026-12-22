@@ -12,6 +12,8 @@
     "test:unit": "vitest run",
     "test:native": "jest --runInBand",
     "lint": "eslint app src --max-warnings=0",
+    "lint:baseline": "node scripts/check-eslint-baseline.mjs",
+    "knip:check": "node scripts/check-knip-baseline.mjs",
     "bundle:android": "expo export:embed --platform android --dev false --entry-file node_modules/expo-router/entry.js --bundle-output .expo-audit/index.android.bundle --assets-dest .expo-audit/assets && node scripts/verify-android-bundle.mjs .expo-audit/index.android.bundle",
     "bundle:android:check": "node scripts/verify-android-bundle.mjs .expo-audit/index.android.bundle",
     "perf:android": "powershell -ExecutionPolicy Bypass -File scripts/perf/android-runtime.ps1",
