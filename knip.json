@@ -1,0 +1,22 @@
+{
+  "$schema": "https://unpkg.com/knip@5.88.1/schema.json",
+  "entry": [
+    "app/**/*.{ts,tsx}",
+    "metro.config.js",
+    "babel.config.js",
+    "jest.config.js",
+    "vitest.config.ts",
+    "scripts/*.{ts,mjs}",
+    "src/hardware/scanner/BleScanner.ts"
+  ],
+  "project": ["app/**/*.{ts,tsx}", "src/**/*.{ts,tsx}", "scripts/*.{ts,mjs}"],
+  "ignoreDependencies": [
+    "buffer",
+    "string_decoder",
+    "@babel/core",
+    "expo-updates",
+    "expo-system-ui",
+    "babel-preset-expo"
+  ],
+  "ignoreBinaries": ["powershell"]
+}

@@ -24,5 +24,7 @@ jobs:
       - run: npm.cmd run typecheck
       - run: npm.cmd test
       - run: npm.cmd run lint
+      - run: npm.cmd run lint:baseline
+      - run: npm.cmd run knip:check
       - run: npm.cmd run i18n:check
       - run: npm.cmd run bundle:android

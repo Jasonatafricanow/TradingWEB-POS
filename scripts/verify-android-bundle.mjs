@@ -15,13 +15,20 @@ export const FORBIDDEN_MOCK_MARKERS = [
   '精品咖啡豆 250g',
 ];
 
+export const DEFAULT_MAX_ANDROID_BUNDLE_BYTES = 4_000_000;
+
 export function findForbiddenMockMarkers(bundleSource) {
   return FORBIDDEN_MOCK_MARKERS.filter((marker) => bundleSource.includes(marker));
 }
 
+export function checkBundleSizeLimit(bundleBytes, maxBytes = DEFAULT_MAX_ANDROID_BUNDLE_BYTES) {
+  return bundleBytes <= maxBytes;
+}
+
 function runCli() {
-  const bundleArg = process.argv[2] || '.expo-audit/index.android.bundle';
+  const bundleArg = process.argv[2] ?? '.expo-audit/index.android.bundle';
   const bundlePath = resolve(process.cwd(), bundleArg);
+  const maxBytes = Number(process.env.POS_MAX_ANDROID_BUNDLE_BYTES ?? DEFAULT_MAX_ANDROID_BUNDLE_BYTES);
 
   if (process.env.EXPO_PUBLIC_ENABLE_MOCK === 'true') {
     console.log(`[bundle-check] EXPO_PUBLIC_ENABLE_MOCK=true — skipping mock exclusion check for ${bundleArg}.`);
@@ -34,6 +41,7 @@ function runCli() {
   }
 
   const bundleSource = readFileSync(bundlePath, 'utf8');
+  const bundleBytes = Buffer.byteLength(bundleSource, 'utf8');
   const found = findForbiddenMockMarkers(bundleSource);
   if (found.length > 0) {
     console.error(
@@ -42,8 +50,15 @@ function runCli() {
     process.exit(1);
   }
 
+  if (!checkBundleSizeLimit(bundleBytes, maxBytes)) {
+    console.error(
+      `[bundle-check] FAIL: Android bundle (${bundleArg}) size ${bundleBytes} bytes exceeds ceiling ${maxBytes} bytes`,
+    );
+    process.exit(1);
+  }
+
   console.log(
-    `[bundle-check] PASS: 0 MockDataSource / demo markers in ${bundleArg} (${bundleSource.length} bytes)`,
+    `[bundle-check] PASS: 0 MockDataSource / demo markers in ${bundleArg} (${bundleBytes}/${maxBytes} bytes)`,
   );
 }
 
