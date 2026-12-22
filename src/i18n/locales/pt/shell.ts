@@ -87,6 +87,7 @@ export const ptShell = {
   'auth.enter_demo': 'Entrar no modo de demonstração',
   'auth.select_staff_pin': 'Selecione o funcionário e digite o PIN',
   'auth.default_pin_warning': '⚠ Este funcionário local de demonstração usa um PIN padrão',
+  'auth.token_persist_warning': '⚠ Não foi possível salvar o token de sessão ({reason}); pode ser necessário entrar novamente após reiniciar.',
   'auth.store_uuid': 'UUID da loja',
   'auth.unlock': 'Desbloquear',
   'auth.sign_out': 'Sair',

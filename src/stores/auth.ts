@@ -9,6 +9,7 @@ import * as SecureStore from 'expo-secure-store';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import type { EntityId, Staff } from '@/api/types';
+import { errorMessage } from '@/api/client';
 import { hashPin, verifyPinHash } from '@/utils/hash';
 import { applyAttempt, isLocked, lockRemainingSec } from '@/utils/lockout';
 import type { LockInfo } from '@/utils/lockout';
@@ -42,6 +43,8 @@ interface AuthState {
   token: string | null;
   /** SecureStore 读取完成标志（根布局等待它再放行） */
   tokenLoaded: boolean;
+  /** 最近一次写入 SecureStore 失败的告警原因（仅内存，不持久化） */
+  tokenPersistError: string | null;
   account: Staff | null;
   staffList: Staff[];
   currentStaff: Staff | null;
@@ -113,6 +116,7 @@ export const useAuth = create<AuthState>()(
     (set, get) => ({
       token: null,
       tokenLoaded: false,
+      tokenPersistError: null,
       account: null,
       staffList: [],
       currentStaff: null,
@@ -122,9 +126,9 @@ export const useAuth = create<AuthState>()(
       loadToken: async () => {
         try {
           const t = await SecureStore.getItemAsync(TOKEN_KEY);
-          set({ token: t, tokenLoaded: true });
+          set({ token: t, tokenLoaded: true, tokenPersistError: null });
         } catch {
-          set({ token: null, tokenLoaded: true });
+          set({ token: null, tokenLoaded: true, tokenPersistError: null });
         }
       },
 
@@ -133,12 +137,17 @@ export const useAuth = create<AuthState>()(
         set({
           token,
           tokenLoaded: true,
+          tokenPersistError: null,
           account: sanitizeStaff(account),
           staffList: list,
           locked: true,
           currentStaff: null,
         });
-        SecureStore.setItemAsync(TOKEN_KEY, token).catch(() => {});
+        void SecureStore.setItemAsync(TOKEN_KEY, token).catch((error: unknown) => {
+          const message = errorMessage(error);
+          console.warn('[auth] Failed to persist auth token to SecureStore:', message);
+          set({ tokenPersistError: message });
+        });
       },
 
       setStaffList: (list) => {
@@ -229,7 +238,7 @@ export const useAuth = create<AuthState>()(
       lock: () => set({ locked: true }),
 
       signOut: async () => {
-        set({ token: null, account: null, staffList: [], currentStaff: null, locked: true });
+        set({ token: null, tokenPersistError: null, account: null, staffList: [], currentStaff: null, locked: true });
         const results = await Promise.allSettled([
           SecureStore.deleteItemAsync(TOKEN_KEY),
           SecureStore.deleteItemAsync(LEGACY_TOKEN_KEY),

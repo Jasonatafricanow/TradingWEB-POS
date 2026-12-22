@@ -6,6 +6,11 @@ import type { PrinterConfig } from '@/hardware/printer/types';
 import type { Currency, PromoRule } from '@/utils/money';
 import type { EntityId } from '@/api/types';
 import { getBuildConfig } from '@/config/deployment';
+import {
+  coercePersistedDataSource,
+  coerceRehydratedDataSource,
+  coerceSettingsDataSourcePatch,
+} from '@/api/dataSourcePolicy';
 
 export interface StoreInfo {
   name: string;
@@ -116,7 +121,7 @@ export function migrateSettingsState(persisted: any, version: number): SettingsS
       ? persisted.pricingVersion
       : null;
   }
-  return persisted as SettingsState;
+  return coercePersistedDataSource(persisted) as SettingsState;
 }
 
 export const partializeSettings = (state: SettingsState) => ({
@@ -156,7 +161,7 @@ export const useSettings = create<SettingsState>()(
       currentLocationId: null,
       autoPrintReceipt: false,
 
-      set: (p) => set(p as Partial<SettingsState>),
+      set: (p) => set(coerceSettingsDataSourcePatch(p) as Partial<SettingsState>),
       setPrinter: (p) => set((s) => ({ printer: { ...s.printer, ...p } })),
       setStore: (p) => set((s) => ({ store: { ...s.store, ...p } })),
 
@@ -211,6 +216,7 @@ export const useSettings = create<SettingsState>()(
       version: 4,
       migrate: migrateSettingsState,
       partialize: partializeSettings,
+      onRehydrateStorage: () => coerceRehydratedDataSource,
     }
   )
 );

@@ -4,6 +4,7 @@ import { useRouter } from 'expo-router';
 import React, { useRef, useState } from 'react';
 import { Alert, Pressable, ScrollView, Switch, Text, TextInput, View } from 'react-native';
 import { getDataSource, getDataSourceByKind, isMissingEndpoint, localizedErrorMessage, StoreLocation } from '@/api';
+import { dataSourceOptions, resolveEnabledDataSource } from '@/api/dataSourcePolicy';
 import { ManagerPinGate } from '@/components/ManagerPinGate';
 import { Btn, Card, Field, SectionTitle, Segment, Sheet, st } from '@/components/ui';
 import { auditLog } from '@/stores/audit';
@@ -36,6 +37,7 @@ const APPROVAL_ITEMS: {
 export default function Settings() {
   const { locale, setLocale, t } = useI18n();
   const settings = useSettings();
+  const activeDataSource = resolveEnabledDataSource(settings.dataSource);
   const router = useRouter();
   const [taxText, setTaxText] = useState((settings.taxRateBps / 100).toString());
   const [pinging, setPinging] = useState(false);
@@ -87,7 +89,7 @@ export default function Settings() {
   const testConnection = async () => {
     setPinging(true);
     try {
-      const r = await getDataSourceByKind(settings.dataSource).ping();
+      const r = await getDataSourceByKind(activeDataSource).ping();
       Alert.alert(r.ok ? t('settings.connection_ok') : t('settings.connection_failed'));
     } catch (e) {
       Alert.alert(t('settings.connection_failed'), localizedErrorMessage(e, locale));
@@ -172,14 +174,14 @@ export default function Settings() {
       <SectionTitle text={t('settings.data_source')} />
       <Card>
         <Segment
-          options={[
-            { value: 'tradingweb' as const, label: t('auth.source_tradingweb') },
-            { value: 'mock' as const, label: t('auth.source_demo') },
-          ]}
-          value={settings.dataSource}
+          options={dataSourceOptions({
+            tradingweb: t('auth.source_tradingweb'),
+            demo: t('auth.source_demo'),
+          })}
+          value={activeDataSource}
           onChange={(v) => {
             const allowed = canSwitchSource(
-              { dataSource: settings.dataSource, serverUrl: settings.serverUrl, storeId: settings.storeId },
+              { dataSource: activeDataSource, serverUrl: settings.serverUrl, storeId: settings.storeId },
               { dataSource: v, serverUrl: settings.serverUrl, storeId: v === 'tradingweb' ? settings.storeId : null },
               businessStateCount,
               financialStateCount,
@@ -191,7 +193,7 @@ export default function Settings() {
             settings.set({ dataSource: v });
           }}
         />
-        {settings.dataSource === 'tradingweb' && (
+        {activeDataSource === 'tradingweb' && (
           <Field
             label={t('auth.server_url')}
             value={settings.serverUrl}
@@ -242,12 +244,12 @@ export default function Settings() {
                 return;
               }
               const next = {
-                dataSource: cfg.dataSource ?? settings.dataSource,
+                dataSource: cfg.dataSource ?? activeDataSource,
                 serverUrl: cfg.serverUrl ?? settings.serverUrl,
                 storeId: cfg.storeId !== undefined ? cfg.storeId : settings.storeId,
               };
               const allowed = canSwitchSource(
-                { dataSource: settings.dataSource, serverUrl: settings.serverUrl, storeId: settings.storeId },
+                { dataSource: activeDataSource, serverUrl: settings.serverUrl, storeId: settings.storeId },
                 next,
                 businessStateCount,
                 financialStateCount,

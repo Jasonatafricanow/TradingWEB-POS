@@ -85,6 +85,7 @@ export const enShell = {
   'auth.enter_demo': 'Enter demo mode',
   'auth.select_staff_pin': 'Select staff and enter PIN',
   'auth.default_pin_warning': '⚠ This local demo employee uses a default PIN',
+  'auth.token_persist_warning': '⚠ Could not save sign-in token securely ({reason}); you may need to sign in again after restarting.',
   'auth.store_uuid': 'Store UUID',
   'auth.unlock': 'Unlock',
   'auth.sign_out': 'Sign out',

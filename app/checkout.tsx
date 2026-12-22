@@ -93,6 +93,7 @@ export default function Checkout() {
   const [done, setDone] = useState<Order | null>(null);
   const [doneOffline, setDoneOffline] = useState(false);
   const [doneRefundDiff, setDoneRefundDiff] = useState(0);
+  const [autoPrintError, setAutoPrintError] = useState<string | null>(null);
   const pending = usePending();
   const [previewText, setPreviewText] = useState<string | null>(null);
 
@@ -311,10 +312,13 @@ export default function Checkout() {
     if (cashCents > 0 || overCredit > 0) PrinterManager.openDrawerSilently();
     clientRefRef.current = `pos-${Date.now()}-${Math.floor(Math.random() * 1e6)}`; // 下一笔交易换新幂等键
     cart.clear();
+    setAutoPrintError(null);
     setDoneOffline(offline);
     setDone(order);
     if (settings.autoPrintReceipt) {
-      PrinterManager.printDoc(buildOrderReceipt(order, receiptCtx())).catch(() => {});
+      PrinterManager.printDoc(buildOrderReceipt(order, receiptCtx())).catch((error: unknown) => {
+        setAutoPrintError(errorMessage(error));
+      });
     }
   };
 
@@ -348,6 +352,7 @@ export default function Checkout() {
   const printReceipt = async (order: Order) => {
     try {
       await PrinterManager.printDoc(buildOrderReceipt(order, receiptCtx()));
+      setAutoPrintError(null);
     } catch (e) {
       Alert.alert('打印失败', errorMessage(e));
     }
@@ -376,6 +381,14 @@ export default function Checkout() {
           {doneOffline && (
             <Text style={{ color: colors.warn, marginTop: 6, fontWeight: '600' }}>
               ⚠ 已存为待同步（更多 → 待同步订单），钱款已实收
+            </Text>
+          )}
+          {autoPrintError && (
+            <Text
+              testID="auto-print-warning"
+              style={{ color: colors.warn, marginTop: 8, fontWeight: '600', textAlign: 'center' }}
+            >
+              {t('checkout.auto_print_failed', { reason: autoPrintError })}
             </Text>
           )}
           <Text style={[nums, { fontSize: font.hero, fontWeight: '800', color: colors.text, marginTop: 14, letterSpacing: -1 }]}>
