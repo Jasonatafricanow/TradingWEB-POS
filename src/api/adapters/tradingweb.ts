@@ -26,13 +26,17 @@ import {
   buildPosPurchaseOrderRequest,
   posPurchaseOrderReceiveKey,
 } from '@/services/posInventoryRequests';
+import {
+  normalizePendingOrderSourceScope,
+  samePendingOrderSourceScope,
+} from '@/services/sourceIdentity';
 import { ApiError, HttpClient } from '../client';
 import type { PosOrderDto } from '../contracts/pos';
 import { variantLabel } from '../types';
 
 import type {
   CreateOrderInput, CreatePurchaseOrderInput, Customer, LocationStock, Order, OrderItem,
-  Payment, PingResult, PosDataSource, Product, ProductVariant, PurchaseOrder,
+  Payment, PendingOrderSourceScope, PingResult, PosDataSource, Product, ProductVariant, PurchaseOrder,
   PosPermission, RefundInput, Staff, StockAdjustInput, StoreLocation, ExchangeOrderInput, ExchangeOrderResult,
   PosAuditUploadRecord, PosAuditUploadResult, PosCashMovement, PosShift,
   PosSourceScope, InventoryRecord, InventoryTransferInput, InventoryTransfer,
@@ -216,6 +220,17 @@ export class TradingWebDataSource implements PosDataSource {
 
   getSourceScope(): PosSourceScope | null {
     return this.getScope();
+  }
+
+  getPendingOrderScope(): PendingOrderSourceScope | null {
+    const scope = this.getSourceScope();
+    const { storeId, pricingVersion } = this.getPosContext();
+    if (!scope || !storeId || !pricingVersion || scope.storeId !== storeId) return null;
+    return normalizePendingOrderSourceScope({
+      serverUrl: scope.serverUrl,
+      storeId: scope.storeId,
+      pricingVersion,
+    });
   }
 
   private async saveCache(list: Product[]): Promise<void> {
@@ -513,11 +528,12 @@ export class TradingWebDataSource implements PosDataSource {
     const token: string | undefined = r?.token ?? u?.token;
     const user: Raw = r?.user ?? u?.user ?? u;
     if (!token) throw new ApiError('登录响应缺少 token，请核对 /api/auth/login 返回格式', 200, r);
+    const role: Staff['role'] = user?.role === 'admin' || user?.role === 'manager' ? user.role : 'staff';
     const staff: Staff = {
       id: idOf(user?.id),
       name: String(user?.name ?? user?.email ?? email),
       email: user?.email ?? email,
-      role: (user?.role as Staff['role']) ?? 'staff',
+      role,
       pin: null,
     };
     return { token, staff };
@@ -746,7 +762,22 @@ export class TradingWebDataSource implements PosDataSource {
     if (!storeId || !pricingVersion) {
       throw new ApiError('请先完成门店 bootstrap', 0, undefined, 'POS_BOOTSTRAP_REQUIRED');
     }
-    const body = buildPosCheckoutRequest(input, storeId, pricingVersion);
+    if (replay) {
+      const activeScope = this.getPendingOrderScope();
+      const replayScope = normalizePendingOrderSourceScope(replay.sourceScope);
+      if (!activeScope || !replayScope || !samePendingOrderSourceScope(replayScope, activeScope)) {
+        throw new ApiError(
+          'Pending order source scope does not match the active authenticated store.',
+          0,
+          undefined,
+          'PENDING_SCOPE_MISMATCH',
+          false,
+        );
+      }
+    }
+    const effectiveStoreId = replay?.sourceScope ? replay.sourceScope.storeId : storeId;
+    const effectivePricingVersion = replay?.sourceScope ? replay.sourceScope.pricingVersion : pricingVersion;
+    const body = buildPosCheckoutRequest(input, effectiveStoreId, effectivePricingVersion);
     if (!replay) {
       return this.mapOrder(unwrap(await this.http.post<{ data: PosOrderDto }>('/api/admin/pos/checkout', body)));
     }

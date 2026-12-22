@@ -2,11 +2,14 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import { ApiError, getDataSource } from '@/api';
-import type { CreateOrderInput } from '@/api/types';
-import { hashPendingRequest, syncErrorSnapshot, syncPendingOrder } from '@/services/sync';
+import type { CreateOrderInput, PendingOrderSourceScope } from '@/api/types';
+import { hmacPendingOrder, syncErrorSnapshot, syncPendingOrder } from '@/services/sync';
+import { getSyncHmacKey } from '@/services/syncIntegrityKey';
+import { normalizePendingOrderSourceScope, type PendingOrderSourceScopeInput } from '@/services/sourceIdentity';
+import { useSettings } from '@/stores/settings';
 
 /**
- * blocked: integrity check failed or the account must sign in again.
+ * blocked: integrity check failed, source scope mismatched, or the account must sign in again.
  * needs_reconcile: the server refused this already-completed sale. Never auto-dropped or auto-retried.
  * A person retries it (e.g. after a server upgrade); a price-change refusal cannot clear by retry
  * because the request is frozen, so the sale is entered in the back office and then deleted with
@@ -26,6 +29,8 @@ export interface PendingOrder {
   id: string;
   idempotencyKey: string;
   requestHash: string;
+  /** Immutable origin scope captured at offline sale time and covered by the keyed HMAC. */
+  sourceScope: Readonly<PendingOrderSourceScope> | null;
   request: Readonly<CreateOrderInput>;
   status: PendingStatus;
   createdAt: string;
@@ -39,7 +44,11 @@ export interface PendingOrder {
 interface PendingState {
   items: PendingOrder[];
   syncing: boolean;
-  add: (input: CreateOrderInput, error: ApiError) => PendingOrder;
+  add: (
+    input: CreateOrderInput,
+    error: ApiError,
+    requestedScope?: PendingOrderSourceScopeInput | null,
+  ) => Promise<PendingOrder>;
   remove: (id: string) => boolean;
   resumeAfterReauthentication: (id: string) => boolean;
   syncOne: (id: string) => Promise<{ ok: number; fail: number }>;
@@ -102,7 +111,10 @@ export function migratePendingState(persisted: unknown, version: number): Pendin
       return {
         id,
         idempotencyKey,
-        requestHash: typeof legacy.requestHash === 'string' ? legacy.requestHash : hashPendingRequest(request),
+        requestHash: typeof legacy.requestHash === 'string' ? legacy.requestHash : '',
+        sourceScope: normalizePendingOrderSourceScope(
+          legacy.sourceScope as PendingOrderSourceScopeInput | null | undefined,
+        ),
         request,
         status: legacy.status === 'blocked' || legacy.status === 'synced' || legacy.status === 'syncing'
           ? legacy.status
@@ -130,12 +142,21 @@ export function migratePendingState(persisted: unknown, version: number): Pendin
       return { ...item, status };
     });
   }
+  if (version < 4 && Array.isArray(state.items)) {
+    state.items = (state.items as PendingOrder[]).map((item) => ({
+      ...item,
+      sourceScope: normalizePendingOrderSourceScope(item.sourceScope),
+    }));
+  }
   return state as unknown as PendingState;
 }
 
 function isReconcilable(error: SyncErrorSnapshot | undefined): boolean {
-  // Everything v2 parked as blocked except the two cases that are still blocked by design.
-  return !!error && error.status !== 401 && error.code !== 'PENDING_REQUEST_INTEGRITY';
+  // Everything v2 parked as blocked except the cases that are still blocked by design.
+  return !!error
+    && error.status !== 401
+    && error.code !== 'PENDING_REQUEST_INTEGRITY'
+    && error.code !== 'PENDING_SCOPE_MISMATCH';
 }
 
 let seq = 0;
@@ -146,16 +167,48 @@ export const usePending = create<PendingState>()(
       items: [],
       syncing: false,
 
-      add: (input, error) => {
+      add: async (input, error, requestedScope) => {
         if (!input.clientRef) throw new Error('Pending orders require a checkout idempotency key.');
+        const settings = useSettings.getState();
+        const sourceScope = normalizePendingOrderSourceScope(requestedScope ?? {
+          serverUrl: settings.serverUrl,
+          storeId: settings.storeId,
+          pricingVersion: settings.pricingVersion,
+        });
+        if (!sourceScope) {
+          throw new ApiError(
+            'Pending orders require an authenticated store scope (serverUrl, storeId, pricingVersion).',
+            0,
+            undefined,
+            'PENDING_SCOPE_REQUIRED',
+            false,
+          );
+        }
+        const key = await getSyncHmacKey();
+        if (!key) {
+          throw new ApiError(
+            'Unable to initialize secure offline queue integrity key.',
+            0,
+            undefined,
+            'PENDING_INTEGRITY_KEY_UNAVAILABLE',
+            false,
+          );
+        }
         seq += 1;
         const createdAt = new Date().toISOString();
         const request = immutableRequest(input);
+        const requestHash = await hmacPendingOrder({
+          idempotencyKey: input.clientRef,
+          createdAt,
+          sourceScope,
+          request,
+        }, key);
         const errorSnapshot = syncErrorSnapshot(error);
         const item: PendingOrder = {
           id: `pending-${Date.now()}-${seq}`,
           idempotencyKey: input.clientRef,
-          requestHash: hashPendingRequest(request),
+          requestHash,
+          sourceScope,
           request,
           status: 'pending',
           createdAt,
@@ -248,7 +301,7 @@ export const usePending = create<PendingState>()(
     {
       name: 'twpos-pending',
       storage: createJSONStorage(() => AsyncStorage),
-      version: 3,
+      version: 4,
       migrate: migratePendingState,
       partialize: (state) => ({ items: state.items }) as unknown as PendingState,
     }

@@ -42,6 +42,7 @@ export const ptSales = {
   'pending.cancel': 'Cancelar',
   'pending.delete': 'Excluir',
   'pending.sync_all': 'Sincronizar agora ({count} pedidos)',
+  'pending.queue_failed_title': 'Não foi possível enfileirar o pedido offline',
   'pending.audit_delete': '删除待同步订单 {orderNumber}，金额 {amount}',
   'catalog.source.demo': 'Demonstração',
   'catalog.scanner.camera': 'Câmera',

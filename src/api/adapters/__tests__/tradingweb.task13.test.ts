@@ -5,7 +5,14 @@ import { IDS } from '@/test/fixtures/pos';
 
 function source() {
   return new TradingWebDataSource(
-    new HttpClient(() => ({ baseUrl: 'https://example.test', token: 'account', operatorSessionToken: 'operator', deviceId: 'device-1' })),
+    new HttpClient(() => ({
+      baseUrl: 'https://example.test',
+      token: 'account',
+      tokenIssuerOrigin: 'https://example.test',
+      operatorSessionToken: 'operator',
+      operatorSessionIssuerOrigin: 'https://example.test',
+      deviceId: 'device-1',
+    })),
     () => ({ storeId: IDS.store, pricingVersion: 'pricing-v1' }),
     () => ({ serverUrl: 'https://example.test', storeId: IDS.store, operatorId: IDS.staff, deviceId: 'device-1' }),
   );

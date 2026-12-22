@@ -8,7 +8,7 @@ import type { EntityId, StockAdjustInput } from '@/api';
 import { Btn, Card, Field, KV, SectionTitle, Segment, Sheet } from '@/components/ui';
 import { ManagerPinGate } from '@/components/ManagerPinGate';
 import { auditLog } from '@/stores/audit';
-import { useAuth } from '@/stores/auth';
+import { isManagerOrAdminRole, useAuth } from '@/stores/auth';
 import { useSettings } from '@/stores/settings';
 import { colors, font } from '@/theme';
 import { CURRENCY_SYMBOL, formatCents } from '@/utils/money';
@@ -155,8 +155,8 @@ export default function ProductDetail() {
       setGateVisible(true);
       return;
     }
-    // 库存增减是盗窃掩盖常见通道：店员操作需店长授权。
-    if (settings.approvals.stockAdjust && currentStaff?.role === 'staff') {
+    // 库存增减是盗窃掩盖常见通道：非店长/管理员操作需店长授权（fail-closed）。
+    if (settings.approvals.stockAdjust && !isManagerOrAdminRole(currentStaff?.role)) {
       setGateVisible(true);
       return;
     }

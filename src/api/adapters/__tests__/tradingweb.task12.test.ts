@@ -12,7 +12,12 @@ function okJson(body: unknown): Response {
 function source(): TradingWebDataSource {
   return new TradingWebDataSource(
     new HttpClient(() => ({
-      baseUrl: 'https://example.test', token: 'account-token', operatorSessionToken: 'operator-token', deviceId: 'device-1',
+      baseUrl: 'https://example.test',
+      token: 'account-token',
+      tokenIssuerOrigin: 'https://example.test',
+      operatorSessionToken: 'operator-token',
+      operatorSessionIssuerOrigin: 'https://example.test',
+      deviceId: 'device-1',
     })),
     () => ({ storeId: IDS.store, pricingVersion: 'pricing-v1' }),
     () => ({ serverUrl: 'https://example.test', storeId: IDS.store, operatorId: IDS.staff, deviceId: 'device-1' }),

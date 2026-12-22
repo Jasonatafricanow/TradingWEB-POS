@@ -8,7 +8,7 @@ import { getCurrentPosSourceScope, getDataSource } from '@/api';
 import { ManagerPinGate } from '@/components/ManagerPinGate';
 import { Btn, Empty, Tag } from '@/components/ui';
 import { useAudit, AUDIT_META, countPendingAuditUploads } from '@/stores/audit';
-import { useAuth } from '@/stores/auth';
+import { isManagerOrAdminRole, useAuth } from '@/stores/auth';
 import { useSettings } from '@/stores/settings';
 import { verifyChain } from '@/utils/auditchain';
 import { colors, font, radius } from '@/theme';
@@ -34,8 +34,9 @@ export default function Audit() {
   const uploadState = useAudit((s) => s.uploadState);
   const dataSource = useSettings((s) => s.dataSource);
   const role = useAuth((s) => s.currentStaff?.role);
-  const [approved, setApproved] = useState(role !== 'staff');
-  const approvedRef = useRef(role !== 'staff');
+  const [pinApproved, setPinApproved] = useState(false);
+  const pinApprovedRef = useRef(false);
+  const approved = isManagerOrAdminRole(role) || pinApproved;
   const [group, setGroup] = useState<Group>('all');
 
   const visibleEntries = useMemo(() => {
@@ -57,11 +58,11 @@ export default function Audit() {
           visible
           actionLabel="查看操作日志"
           onApproved={() => {
-            approvedRef.current = true;
-            setApproved(true);
+            pinApprovedRef.current = true;
+            setPinApproved(true);
           }}
           onClose={() => {
-            if (!approvedRef.current) router.back();
+            if (!pinApprovedRef.current) router.back();
           }}
         />
       </View>

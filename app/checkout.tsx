@@ -22,7 +22,7 @@ import {
 import { PrinterManager } from '@/hardware/printer/PrinterManager';
 import { buildOrderReceipt, docToPlainText } from '@/hardware/printer/receipt';
 import { auditLog } from '@/stores/audit';
-import { useAuth } from '@/stores/auth';
+import { isManagerOrAdminRole, useAuth } from '@/stores/auth';
 import { useCart } from '@/stores/cart';
 import { useSettings } from '@/stores/settings';
 import { useShift } from '@/stores/shift';
@@ -251,7 +251,7 @@ export default function Checkout() {
           approvalToken: null,
         };
         const needsApproval = settings.dataSource === 'tradingweb'
-          || (settings.approvals.exchange && staff.role === 'staff');
+          || (settings.approvals.exchange && !isManagerOrAdminRole(staff.role));
         if (needsApproval) {
           setPendingExchange(exchangeRequest);
           setExchangeGateVisible(true);
@@ -277,8 +277,14 @@ export default function Checkout() {
               text: '存为待同步',
               onPress: () => {
                 if (!shouldQueuePendingOrder(e)) return;
-                const item = pending.add(input, e);
-                finishSale(buildLocalOrder(input, item.idempotencyKey), true);
+                void (async () => {
+                  try {
+                    const item = await pending.add(input, e);
+                    finishSale(buildLocalOrder(input, item.idempotencyKey), true);
+                  } catch (queueError) {
+                    Alert.alert(t('pending.queue_failed_title'), errorMessage(queueError));
+                  }
+                })();
               },
             },
           ]);

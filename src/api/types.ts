@@ -175,9 +175,17 @@ export interface Order {
   promoLabel?: string | null;
 }
 
+export interface PendingOrderSourceScope {
+  readonly serverUrl: string;
+  readonly storeId: string;
+  readonly pricingVersion: string;
+}
+
 export interface OfflineReplay {
   /** When the sale happened on the till (the pending order's creation time). */
   occurredAt: string;
+  /** Immutable origin scope captured at offline sale time; verified before replay. */
+  sourceScope?: Readonly<PendingOrderSourceScope>;
 }
 
 export interface CreateOrderInput {
@@ -429,6 +437,8 @@ export interface PosDataSource {
   readonly kind: DataSourceKind;
   /** Immutable authenticated identity used to bind persisted financial and audit state. */
   getSourceScope(): PosSourceScope | null;
+  /** Immutable authenticated offline-replay scope (serverUrl, storeId, pricingVersion). */
+  getPendingOrderScope?(): PendingOrderSourceScope | null;
   ping(): Promise<PingResult>;
   login(email: string, password: string): Promise<{ token: string; staff: Staff }>;
   fetchStaff(): Promise<Staff[]>;

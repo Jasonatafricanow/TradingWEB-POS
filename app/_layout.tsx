@@ -78,14 +78,15 @@ function RootLayoutContent() {
       .finally(() => setOperatorLoaded(true));
   }, [hydrated, dataSource]);
 
-  // 根级守卫：未登录/锁定状态下任何路由（含 twpos:// deep link）一律弹回登录页
+  // 根级守卫：未登录/锁定状态下任何路由（含 twpos:// deep link）一律弹回登录页，
+  // 且同步阻断受保护路由树挂载，防止重定向前暴露受保护页面或触发其副作用。
   const pathname = usePathname();
   const router = useRouter();
+  const blocked = !token || locked || !currentStaff;
   useEffect(() => {
     if (!ready) return;
-    const blocked = !token || locked || !currentStaff;
     if (blocked && pathname !== '/login') router.replace('/login');
-  }, [ready, token, locked, currentStaff, pathname, router]);
+  }, [ready, blocked, pathname, router]);
 
   // 有待同步订单且连接 TradingWEB 时：进前台 3 秒后尝试一次，此后每 60 秒重试
   useEffect(() => {
@@ -133,25 +134,38 @@ function RootLayoutContent() {
     };
   }, [ready, dataSource, token, locked, currentStaff]);
 
-  if (!ready) {
+  const stackScreenOptions = {
+    headerTintColor: colors.text,
+    headerTitleStyle: { fontWeight: '700' as const },
+    headerStyle: { backgroundColor: colors.bg },
+    headerShadowVisible: false,
+    contentStyle: { backgroundColor: colors.bg },
+  };
+
+  if (!ready || (blocked && pathname !== '/login')) {
     return (
-      <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bg }}>
+      <View
+        testID="auth-route-gate"
+        style={{ flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: colors.bg }}
+      >
         <ActivityIndicator size="large" color={colors.primary} />
       </View>
+    );
+  }
+  if (blocked) {
+    return (
+      <>
+        <StatusBar style="dark" />
+        <Stack screenOptions={stackScreenOptions}>
+          <Stack.Screen name="login" options={{ headerShown: false }} />
+        </Stack>
+      </>
     );
   }
   return (
     <>
       <StatusBar style="dark" />
-      <Stack
-        screenOptions={{
-          headerTintColor: colors.text,
-          headerTitleStyle: { fontWeight: '700' },
-          headerStyle: { backgroundColor: colors.bg },
-          headerShadowVisible: false,
-          contentStyle: { backgroundColor: colors.bg },
-        }}
-      >
+      <Stack screenOptions={stackScreenOptions}>
         <Stack.Screen name="login" options={{ headerShown: false }} />
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
         <Stack.Screen name="cart" options={{ title: stackTitles.cart }} />

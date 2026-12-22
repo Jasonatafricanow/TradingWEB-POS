@@ -1,27 +1,65 @@
 // 硬件与小票：打印机驱动选择（系统/网口/蓝牙/USB）、纸宽/字符集、测试打印、钱箱、
 // 蓝牙设备扫描、驱动可用状态、扫码枪说明
 
-import React, { useState } from 'react';
+import { useRouter } from 'expo-router';
+import React, { useRef, useState } from 'react';
 import { Alert, Pressable, ScrollView, Switch, Text, View } from 'react-native';
-import { errorMessage } from '@/api';
+import { errorMessage, getDataSource } from '@/api';
+import { ManagerPinGate } from '@/components/ManagerPinGate';
 import { Btn, Card, Field, KV, SectionTitle, Segment, Sheet, st } from '@/components/ui';
 import { ensureBlePermissions } from '@/hardware/blePermissions';
 import { PrinterManager } from '@/hardware/printer/PrinterManager';
+import { validateNetworkPrinterTarget } from '@/hardware/printer/transports';
 import type { PrinterDriverKind } from '@/hardware/printer/types';
+import { useI18n } from '@/i18n';
+import { auditLog, useAudit } from '@/stores/audit';
+import { isManagerOrAdminRole, useAuth } from '@/stores/auth';
 import { colors, font } from '@/theme';
 import { useSettings } from '@/stores/settings';
 
 interface FoundDevice { id: string; name: string }
 
 export default function Hardware() {
+  const { t } = useI18n();
+  const router = useRouter();
   const settings = useSettings();
   const p = settings.printer;
   const status = PrinterManager.driverStatus();
+
+  // 硬件设置门禁：与设置页一致，仅明确为 admin/manager 直接放行，店员需店长授权（可配置网口打印机与手动弹钱箱）
+  const role = useAuth((s) => s.currentStaff?.role);
+  const staffName = useAuth((s) => s.currentStaff?.name);
+  const [pinApproved, setPinApproved] = useState(false);
+  const pinApprovedRef = useRef(false);
+  const approved = isManagerOrAdminRole(role) || pinApproved;
 
   const [testing, setTesting] = useState(false);
   const [scanSheet, setScanSheet] = useState(false);
   const [scanning, setScanning] = useState(false);
   const [devices, setDevices] = useState<FoundDevice[]>([]);
+
+  if (!approved) {
+    return (
+      <View style={{ flex: 1, backgroundColor: colors.bg }}>
+        <ManagerPinGate
+          visible
+          actionLabel={t('settings.hardware_enter')}
+          onApproved={(approval) => {
+            pinApprovedRef.current = true;
+            setPinApproved(true);
+            auditLog('settings_enter', '店员进入硬件设置页', staffName ?? '-', approval.managerName);
+          }}
+          onClose={() => {
+            if (!pinApprovedRef.current) router.back();
+          }}
+        />
+      </View>
+    );
+  }
+
+  const networkTargetCheck = p.driver === 'escpos-network'
+    ? validateNetworkPrinterTarget(p.host, p.port, { allowCustomPort: p.allowCustomPort === true })
+    : { ok: true as const };
 
   const scanBle = async () => {
     setDevices([]);
@@ -81,8 +119,22 @@ export default function Hardware() {
 
         {p.driver === 'escpos-network' && (
           <>
-            <Field label="打印机 IP" value={p.host} onChangeText={(t) => settings.setPrinter({ host: t.trim() })} placeholder="192.168.1.100" keyboardType="numeric" />
-            <Field label="端口（RAW 打印通常 9100）" value={String(p.port)} onChangeText={(t) => settings.setPrinter({ port: parseInt(t, 10) || 9100 })} keyboardType="number-pad" />
+            <Field label="打印机 IP" value={p.host} onChangeText={(text) => settings.setPrinter({ host: text.trim() })} placeholder="192.168.1.100" keyboardType="numeric" />
+            <Field label="端口（RAW 打印通常 9100）" value={String(p.port)} onChangeText={(text) => settings.setPrinter({ port: parseInt(text, 10) || 9100 })} keyboardType="number-pad" />
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+              <Text style={{ color: colors.text, fontSize: font.sm, flex: 1, paddingRight: 12 }}>
+                {t('settings.printer_custom_port')}
+              </Text>
+              <Switch
+                value={p.allowCustomPort === true}
+                onValueChange={(v) => settings.setPrinter({ allowCustomPort: v })}
+              />
+            </View>
+            {!networkTargetCheck.ok && (
+              <Text testID="printer-target-warning" style={{ color: colors.danger, fontSize: font.xs, marginBottom: 8, lineHeight: 18 }}>
+                {t('settings.printer_target_invalid')}
+              </Text>
+            )}
           </>
         )}
 
@@ -140,6 +192,8 @@ export default function Hardware() {
           <Btn title="打开钱箱" kind="outline" style={{ flex: 1 }} onPress={async () => {
             try {
               await PrinterManager.openDrawer();
+              auditLog('cash_drawer_open', '硬件设置页手动打开钱箱', staffName ?? '-');
+              void useAudit.getState().uploadUnsynced(getDataSource()).catch(() => {});
             } catch (e) {
               Alert.alert('无法打开钱箱', errorMessage(e));
             }

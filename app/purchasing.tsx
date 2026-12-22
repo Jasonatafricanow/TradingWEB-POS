@@ -12,7 +12,7 @@ import {
 import { Btn, Card, Empty, Field, KV, SectionTitle, Sheet, st, Stepper, Tag } from '@/components/ui';
 import { ManagerPinGate } from '@/components/ManagerPinGate';
 import { auditLog } from '@/stores/audit';
-import { useAuth } from '@/stores/auth';
+import { isManagerOrAdminRole, useAuth } from '@/stores/auth';
 import { useSettings } from '@/stores/settings';
 import { colors, font } from '@/theme';
 import { computeRestockSuggestions, RestockSuggestion } from '@/utils/restock';
@@ -198,7 +198,7 @@ export default function Purchasing() {
   const requestReceive = (po: PurchaseOrder) => {
     if (!canReceivePurchaseOrder) return;
     const needsApproval = settings.dataSource === 'tradingweb'
-      || (settings.approvals.stockAdjust && staff?.role === 'staff');
+      || (settings.approvals.stockAdjust && !isManagerOrAdminRole(staff?.role));
     if (needsApproval) {
       setGatePo(po);
       return;

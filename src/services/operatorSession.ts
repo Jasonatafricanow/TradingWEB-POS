@@ -3,13 +3,19 @@ import * as SecureStore from 'expo-secure-store';
 import { HttpClient } from '@/api/client';
 import type { PosBootstrapDto, PosOperatorSessionDto } from '@/api/contracts/pos';
 import type { PosPermission } from '@/api/types';
+import { applyRuntimeConfig, serverUrlWillChange, type RuntimeConfig } from '@/config/deployment';
+import { normalizedServerOrigin } from '@/services/sourceIdentity';
 import { useAuth } from '@/stores/auth';
 import { useSettings } from '@/stores/settings';
 
 const SESSION_KEY = 'twpos.operator-session.v1';
 const DEVICE_KEY = 'twpos.installation-id.v1';
 
-let currentSession: PosOperatorSessionDto | null = null;
+interface BoundOperatorSession extends PosOperatorSessionDto {
+  issuerOrigin: string;
+}
+
+let currentSession: BoundOperatorSession | null = null;
 let installationId: string | null = null;
 
 const POS_PERMISSIONS = new Set<PosPermission>([
@@ -18,7 +24,24 @@ const POS_PERMISSIONS = new Set<PosPermission>([
   'purchase_order_read', 'purchase_order_create', 'purchase_order_receive',
 ]);
 
-function sessionWithKnownPermissions(session: PosOperatorSessionDto): PosOperatorSessionDto {
+/** Fail closed on missing/unparseable/NaN timestamps as well as expired timestamps. */
+export function isOperatorSessionExpired(expiresAt: string | null | undefined, now = Date.now()): boolean {
+  if (typeof expiresAt !== 'string' || !expiresAt.trim()) return true;
+  const ts = Date.parse(expiresAt);
+  return !Number.isFinite(ts) || ts <= now;
+}
+
+function isSessionUsable(session: BoundOperatorSession | null): session is BoundOperatorSession {
+  return Boolean(
+    session
+    && typeof session.token === 'string'
+    && session.token.length > 0
+    && normalizedServerOrigin(session.issuerOrigin)
+    && !isOperatorSessionExpired(session.expiresAt),
+  );
+}
+
+function sessionWithKnownPermissions(session: BoundOperatorSession): BoundOperatorSession {
   const permissions = Array.isArray(session.operator?.permissions)
     ? session.operator.permissions.filter((permission): permission is PosPermission =>
       POS_PERMISSIONS.has(permission as PosPermission))
@@ -29,8 +52,10 @@ function sessionWithKnownPermissions(session: PosOperatorSessionDto): PosOperato
 const http = new HttpClient(() => ({
   baseUrl: useSettings.getState().serverUrl,
   token: useAuth.getState().token,
-  operatorSessionToken: currentSession?.token ?? null,
-  deviceId: currentSession?.operator.deviceId ?? installationId,
+  tokenIssuerOrigin: useAuth.getState().tokenIssuerOrigin,
+  operatorSessionToken: getOperatorSessionToken(),
+  operatorSessionIssuerOrigin: getOperatorSessionIssuerOrigin(),
+  deviceId: getOperatorDeviceId(),
 }));
 
 function unwrap<T>(value: { data?: T } | T): T {
@@ -53,7 +78,7 @@ async function getInstallationId(): Promise<string> {
   return installationId;
 }
 
-async function persistSession(session: PosOperatorSessionDto | null): Promise<void> {
+async function persistSession(session: BoundOperatorSession | null): Promise<void> {
   if (session) {
     const sanitizedSession = sessionWithKnownPermissions(session);
     currentSession = sanitizedSession;
@@ -62,8 +87,7 @@ async function persistSession(session: PosOperatorSessionDto | null): Promise<vo
       sanitizedSession.operator.permissions as PosPermission[],
     );
     await SecureStore.setItemAsync(SESSION_KEY, JSON.stringify(sanitizedSession));
-  }
-  else {
+  } else {
     currentSession = null;
     await SecureStore.deleteItemAsync(SESSION_KEY);
   }
@@ -92,7 +116,9 @@ function applyBootstrap(bootstrap: PosBootstrapDto): void {
   });
 }
 
-async function createSession(staffId: string, pin: string, storeId: string): Promise<PosOperatorSessionDto> {
+async function createSession(staffId: string, pin: string, storeId: string): Promise<BoundOperatorSession> {
+  const issuerOrigin = normalizedServerOrigin(useSettings.getState().serverUrl);
+  if (!issuerOrigin) throw new Error('POS server URL is not configured');
   const deviceId = await getInstallationId();
   const response = await http.post<{ data: PosOperatorSessionDto }>('/api/admin/pos/operator-sessions', {
     staff_id: staffId,
@@ -104,7 +130,10 @@ async function createSession(staffId: string, pin: string, storeId: string): Pro
   if (session.operator.staffId !== staffId || session.operator.storeId !== storeId) {
     throw new Error('Operator session identity mismatch');
   }
-  return session;
+  if (!session.token || isOperatorSessionExpired(session.expiresAt)) {
+    throw new Error('Operator session expiration is invalid');
+  }
+  return { ...session, issuerOrigin };
 }
 
 export async function loadOperatorSession(): Promise<PosOperatorSessionDto | null> {
@@ -115,12 +144,23 @@ export async function loadOperatorSession(): Promise<PosOperatorSessionDto | nul
     return null;
   }
   try {
-    const session = JSON.parse(raw) as PosOperatorSessionDto;
-    if (!session.token || Date.parse(session.expiresAt) <= Date.now()) {
+    const parsed = JSON.parse(raw) as Partial<BoundOperatorSession>;
+    const issuerOrigin = normalizedServerOrigin(parsed.issuerOrigin);
+    const activeOrigin = normalizedServerOrigin(useSettings.getState().serverUrl);
+    if (
+      !parsed.token
+      || !issuerOrigin
+      || (activeOrigin && activeOrigin !== issuerOrigin)
+      || isOperatorSessionExpired(parsed.expiresAt)
+    ) {
       await persistSession(null);
       return null;
     }
-    currentSession = sessionWithKnownPermissions(session);
+    const bound: BoundOperatorSession = {
+      ...(parsed as PosOperatorSessionDto),
+      issuerOrigin,
+    };
+    currentSession = sessionWithKnownPermissions(bound);
     useAuth.getState().applyOperatorPermissions(
       currentSession.operator.staffId,
       currentSession.operator.permissions as PosPermission[],
@@ -133,16 +173,20 @@ export async function loadOperatorSession(): Promise<PosOperatorSessionDto | nul
 }
 
 export function getOperatorSessionToken(): string | null {
-  return currentSession?.token ?? null;
+  return isSessionUsable(currentSession) ? currentSession.token : null;
+}
+
+export function getOperatorSessionIssuerOrigin(): string | null {
+  return isSessionUsable(currentSession) ? currentSession.issuerOrigin : null;
 }
 
 export function getUsableOperatorSessionStaffId(): string | null {
-  if (!currentSession?.token || Date.parse(currentSession.expiresAt) <= Date.now()) return null;
+  if (!isSessionUsable(currentSession)) return null;
   return currentSession.operator.staffId;
 }
 
 export function getUsableOperatorSessionPermissions(): PosPermission[] | null {
-  if (!currentSession?.token || Date.parse(currentSession.expiresAt) <= Date.now()) return null;
+  if (!isSessionUsable(currentSession)) return null;
   return [...currentSession.operator.permissions] as PosPermission[];
 }
 
@@ -170,8 +214,17 @@ export async function unlockOperator(
 export async function lockOperator(): Promise<void> {
   try {
     if (!currentSession) await loadOperatorSession();
-    if (currentSession) {
-      await http.request('/api/admin/pos/operator-sessions/current', { method: 'DELETE' });
+    const active = currentSession;
+    const activeOrigin = normalizedServerOrigin(useSettings.getState().serverUrl);
+    if (active && activeOrigin && active.issuerOrigin === activeOrigin) {
+      await http.request('/api/admin/pos/operator-sessions/current', {
+        method: 'DELETE',
+        operatorSessionOverride: {
+          token: active.token,
+          deviceId: active.operator.deviceId,
+          issuerOrigin: active.issuerOrigin,
+        },
+      });
     }
   } finally {
     await persistSession(null);
@@ -206,6 +259,51 @@ export async function requireAccountReauthentication(): Promise<Reauthentication
   return { cleanupError: operatorCleanupFailed ? operatorCleanupError : null };
 }
 
+/**
+ * 更改服务器地址前强制撤销操作员会话并退出账号登录（仅在本地凭据清除后持久化新地址）。
+ */
+export async function changeServerUrlWithReauth(nextServerUrl: string): Promise<{
+  changed: boolean;
+  cleanupError: unknown | null;
+}> {
+  const trimmed = nextServerUrl.trim();
+  const nextOrigin = normalizedServerOrigin(trimmed);
+  if (!nextOrigin) {
+    throw new Error('Invalid server URL');
+  }
+  const settings = useSettings.getState();
+  if (!serverUrlWillChange(settings.serverUrl, trimmed)) {
+    return { changed: false, cleanupError: null };
+  }
+  const cleanup = await requireAccountReauthentication();
+  if (useAuth.getState().token || getOperatorSessionToken()) {
+    throw new Error('Active credentials must be cleared before changing serverUrl');
+  }
+  settings.set({ serverUrl: trimmed, storeId: null, pricingVersion: null });
+  return { changed: true, cleanupError: cleanup.cleanupError };
+}
+
+/**
+ * 应用运行时部署配置；若 serverUrl 发生变更，先撤销操作员会话并退出账号登录再持久化。
+ */
+export async function applyRuntimeConfigWithReauth(cfg: RuntimeConfig): Promise<{
+  reauthenticated: boolean;
+  cleanupError: unknown | null;
+}> {
+  const settings = useSettings.getState();
+  const changingServer = serverUrlWillChange(settings.serverUrl, cfg.serverUrl);
+  if (!changingServer) {
+    applyRuntimeConfig(settings, cfg);
+    return { reauthenticated: false, cleanupError: null };
+  }
+  const cleanup = await requireAccountReauthentication();
+  if (useAuth.getState().token || getOperatorSessionToken()) {
+    throw new Error('Active credentials must be cleared before changing serverUrl');
+  }
+  applyRuntimeConfig(settings, cfg, { allowServerUrlChange: true });
+  return { reauthenticated: true, cleanupError: cleanup.cleanupError };
+}
+
 export async function requestApproval(
   operation: string,
   resourceHash: string,
@@ -214,27 +312,33 @@ export async function requestApproval(
 ): Promise<string> {
   const storeId = useSettings.getState().storeId;
   if (!storeId) throw new Error('POS store is not configured');
-  const previous = currentSession;
   const managerSession = await createSession(managerId, pin, storeId);
-  // The manager session exists only in memory for the approval request. The clerk's
-  // durable session remains untouched, and the manager PIN is never persisted.
-  currentSession = managerSession;
+  // The manager session is scoped exclusively to this approval request and its immediate
+  // revocation via per-request headers; module-global `currentSession` is never mutated,
+  // and the manager session / PIN are never persisted.
+  const scopedOverride = {
+    token: managerSession.token,
+    deviceId: managerSession.operator.deviceId,
+    issuerOrigin: managerSession.issuerOrigin,
+  };
   try {
-    const response = await http.post<{ data: { token: string; expiresAt: string } }>('/api/admin/pos/approvals', {
-      operation,
-      resource_hash: resourceHash,
-      store_id: storeId,
-    });
+    const response = await http.request<{ data: { token: string; expiresAt: string } }>(
+      '/api/admin/pos/approvals',
+      {
+        method: 'POST',
+        body: {
+          operation,
+          resource_hash: resourceHash,
+          store_id: storeId,
+        },
+        operatorSessionOverride: scopedOverride,
+      },
+    );
     return unwrap(response).token;
   } finally {
-    try {
-      await http.request('/api/admin/pos/operator-sessions/current', { method: 'DELETE' });
-    } finally {
-      if (previous && Date.parse(previous.expiresAt) > Date.now()) {
-        currentSession = previous;
-      } else {
-        await persistSession(null);
-      }
-    }
+    await http.request('/api/admin/pos/operator-sessions/current', {
+      method: 'DELETE',
+      operatorSessionOverride: scopedOverride,
+    });
   }
 }

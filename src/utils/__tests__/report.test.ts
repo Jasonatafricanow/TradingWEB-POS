@@ -181,9 +181,23 @@ describe('report · CSV export', () => {
   it('csvCell escapes comma / quote / newline; leaves plain untouched', () => {
     expect(csvCell('plain')).toBe('plain');
     expect(csvCell(1234)).toBe('1234');
+    expect(csvCell(-42)).toBe('-42');
     expect(csvCell('a,b')).toBe('"a,b"');
     expect(csvCell('he "q"')).toBe('"he ""q"""');
     expect(csvCell('l1\nl2')).toBe('"l1\nl2"');
+  });
+
+  it('csvCell neutralizes spreadsheet formula prefixes for text cells (including optional leading spaces)', () => {
+    expect(csvCell('=SUM(A1:A2)')).toBe("'=SUM(A1:A2)");
+    expect(csvCell('+cmd|/C calc!A0')).toBe("'+cmd|/C calc!A0");
+    expect(csvCell('-2+3+cmd|/C calc!A0')).toBe("'-2+3+cmd|/C calc!A0");
+    expect(csvCell('@SUM(1+1)')).toBe("'@SUM(1+1)");
+    expect(csvCell('\t=1+1')).toBe("'\t=1+1");
+    expect(csvCell('\r=1+1')).toBe('"\'\r=1+1"');
+    expect(csvCell('\n=1+1')).toBe('"\'\n=1+1"');
+    expect(csvCell('  =1+1')).toBe("'  =1+1");
+    expect(csvCell('   +1+1')).toBe("'   +1+1");
+    expect(csvCell('=1+1,2')).toBe('"\'=1+1,2"');
   });
 
   it('exports server range reports with store and reconciliation context', () => {

@@ -8,7 +8,7 @@ import type { RefundInput } from '@/api';
 import { Btn, Card, Field, KV, SectionTitle, Sheet, Stepper } from '@/components/ui';
 import { ManagerPinGate } from '@/components/ManagerPinGate';
 import { auditLog } from '@/stores/audit';
-import { useAuth } from '@/stores/auth';
+import { isManagerOrAdminRole, useAuth } from '@/stores/auth';
 import { useCart } from '@/stores/cart';
 import type { ExchangeReturnItem } from '@/stores/cart';
 import { PrinterManager } from '@/hardware/printer/PrinterManager';
@@ -116,7 +116,7 @@ export default function OrderDetail() {
         .map(({ item, qty }) => ({ productId: item.productId, variantId: item.variantId, qty })),
     };
     const needsApproval = settings.dataSource === 'tradingweb'
-      || (settings.approvals.refund && staff?.role === 'staff');
+      || (settings.approvals.refund && !isManagerOrAdminRole(staff?.role));
     if (needsApproval) {
       setPendingRefund(input);
       setGateVisible(true);

@@ -82,6 +82,11 @@ const pendingOrder: PendingOrder = {
   id: 'pending-1',
   idempotencyKey: 'idem-42',
   requestHash: 'hash-1',
+  sourceScope: {
+    serverUrl: 'https://example.test',
+    storeId: 'store-1',
+    pricingVersion: 'pricing-v1',
+  },
   request: {
     clientRef: 'idem-42',
     staffId: 'staff-1',

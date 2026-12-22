@@ -207,9 +207,18 @@ export function itemSales(orders: Order[]): { name: string; qty: number; amountC
 
 // ---------- CSV 导出（纯字符串，前端写文件/分享）----------
 
-/** 单元格转义：含 , " 或换行时用双引号包裹并把内部 " 转成 ""（RFC 4180） */
+/**
+ * 单元格转义：
+ * - 对文本单元格（string）中和电子表格公式注入前缀（= + - @ \t \r \n，含前导空白），前置单引号
+ * - 含 , " 或换行时用双引号包裹并把内部 " 转成 ""（RFC 4180）
+ */
+const CSV_FORMULA_PREFIX_RE = /^\s*[=+\-@\t\r\n]/;
+
 export function csvCell(v: string | number): string {
-  const s = String(v);
+  let s = String(v);
+  if (typeof v === 'string' && CSV_FORMULA_PREFIX_RE.test(s)) {
+    s = `'${s}`;
+  }
   return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 

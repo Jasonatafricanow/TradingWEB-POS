@@ -27,7 +27,7 @@
     },
     "plugins": [
       "expo-router",
-      ["expo-camera", { "cameraPermission": "使用相机扫描商品条码" }],
+      ["expo-camera", { "cameraPermission": "使用相机扫描商品条码", "recordAudioAndroid": false }],
       ["expo-splash-screen", { "image": "./assets/splash-icon.png", "imageWidth": 180, "backgroundColor": "#FFFFFF" }],
       "react-native-ble-plx"
     ]

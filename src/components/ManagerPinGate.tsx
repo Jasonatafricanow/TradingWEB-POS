@@ -5,7 +5,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Alert, Pressable, Text, View } from 'react-native';
 import { Btn, Field, Sheet } from '@/components/ui';
 import type { EntityId } from '@/api/types';
-import { useAuth } from '@/stores/auth';
+import { isManagerOrAdminRole, useAuth } from '@/stores/auth';
 import { colors } from '@/theme';
 import { useSettings } from '@/stores/settings';
 import { requestApproval } from '@/services/operatorSession';
@@ -35,7 +35,7 @@ export function ManagerPinGate({
   const { locale, t } = useI18n();
   const staffList = useAuth((s) => s.staffList);
   const dataSource = useSettings((s) => s.dataSource);
-  const managers = useMemo(() => staffList.filter((s) => s.role !== 'staff'), [staffList]);
+  const managers = useMemo(() => staffList.filter((s) => isManagerOrAdminRole(s.role)), [staffList]);
   const [managerId, setManagerId] = useState<EntityId | null>(null);
   const [pin, setPin] = useState('');
   const [busy, setBusy] = useState(false);

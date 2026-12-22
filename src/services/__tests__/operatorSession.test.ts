@@ -4,7 +4,13 @@ import { describe, expect, it, vi } from 'vitest';
 import { useAuth } from '@/stores/auth';
 import { useSettings } from '@/stores/settings';
 import {
+  applyRuntimeConfigWithReauth,
+  changeServerUrlWithReauth,
   getOperatorSessionToken,
+  getUsableOperatorSessionPermissions,
+  getUsableOperatorSessionStaffId,
+  isOperatorSessionExpired,
+  loadOperatorSession,
   lockOperator,
   requireAccountReauthentication,
   requestApproval,
@@ -26,9 +32,10 @@ function deferred<T = void>() {
 }
 
 describe('TradingWEB operator session', () => {
-  it('mints approval with a temporary manager session without persisting it and restores the clerk', async () => {
-    useAuth.setState({ token: 'account-jwt' });
+  it('mints approval with scoped per-request manager headers without mutating module-global currentSession', async () => {
+    useAuth.setState({ token: 'account-jwt', tokenIssuerOrigin: 'https://example.test' });
     useSettings.setState({ serverUrl: 'https://example.test', dataSource: 'tradingweb', storeId: IDS.store });
+    const observedDuringApproval: (string | null)[] = [];
     vi.mocked(globalThis.fetch)
       .mockResolvedValueOnce(json({ data: {
         contract_version: 'pos-v1', store: { id: IDS.store, name: 'Main Store' }, currency: 'USD', tax_rate: '0',
@@ -42,14 +49,22 @@ describe('TradingWEB operator session', () => {
         token: 'manager-session', operator: { accountUserId: 'user-1', staffId: 'manager-1', storeId: IDS.store, deviceId: 'device-1', permissions: ['refund'] },
         expiresAt: '2099-07-18T12:00:00.000Z',
       } }, 201))
-      .mockResolvedValueOnce(json({ data: { token: 'one-time-approval', expiresAt: '2099-07-18T12:05:00.000Z' } }, 201))
-      .mockResolvedValueOnce(json({ data: { revoked: true } }));
+      .mockImplementationOnce(async () => {
+        // P2-24: Concurrent callers MUST still see the clerk's session, NEVER the manager's!
+        observedDuringApproval.push(getOperatorSessionToken());
+        return json({ data: { token: 'one-time-approval', expiresAt: '2099-07-18T12:05:00.000Z' } }, 201);
+      })
+      .mockImplementationOnce(async () => {
+        observedDuringApproval.push(getOperatorSessionToken());
+        return json({ data: { revoked: true } });
+      });
 
     await unlockOperator(IDS.staff, '1111', IDS.store);
     vi.mocked(SecureStore.setItemAsync).mockClear();
 
     await expect(requestApproval('refund', 'a'.repeat(64), 'manager-1', '9876')).resolves.toBe('one-time-approval');
 
+    expect(observedDuringApproval).toEqual(['clerk-session', 'clerk-session']);
     expect(getOperatorSessionToken()).toBe('clerk-session');
     expect(SecureStore.setItemAsync).not.toHaveBeenCalledWith(
       'twpos.operator-session.v1', expect.stringContaining('manager-session'),
@@ -58,10 +73,111 @@ describe('TradingWEB operator session', () => {
     expect(vi.mocked(globalThis.fetch).mock.calls[3][1]?.headers).toMatchObject({
       'X-POS-Operator-Session': 'manager-session',
     });
+    expect(vi.mocked(globalThis.fetch).mock.calls[4][1]?.headers).toMatchObject({
+      'X-POS-Operator-Session': 'manager-session',
+    });
+  });
+
+  it('fails closed when operator session expiresAt is NaN, empty, or malformed', async () => {
+    expect(isOperatorSessionExpired('not-a-date')).toBe(true);
+    expect(isOperatorSessionExpired('')).toBe(true);
+    expect(isOperatorSessionExpired(undefined)).toBe(true);
+    expect(isOperatorSessionExpired(null)).toBe(true);
+    expect(isOperatorSessionExpired('2000-01-01T00:00:00.000Z')).toBe(true);
+    expect(isOperatorSessionExpired('2099-01-01T00:00:00.000Z')).toBe(false);
+
+    useSettings.setState({ serverUrl: 'https://example.test', dataSource: 'tradingweb' });
+    await SecureStore.setItemAsync('twpos.operator-session.v1', JSON.stringify({
+      token: 'forged-token',
+      issuerOrigin: 'https://example.test',
+      operator: { accountUserId: 'user-1', staffId: IDS.staff, storeId: IDS.store, deviceId: 'device-1', permissions: ['checkout'] },
+      expiresAt: 'not-a-valid-iso-timestamp',
+    }));
+
+    await expect(loadOperatorSession()).resolves.toBeNull();
+    expect(getOperatorSessionToken()).toBeNull();
+    expect(getUsableOperatorSessionStaffId()).toBeNull();
+    expect(getUsableOperatorSessionPermissions()).toBeNull();
+  });
+
+  it('rejects persisted operator session bound to a different server origin', async () => {
+    useSettings.setState({ serverUrl: 'https://reconfigured.example.test', dataSource: 'tradingweb' });
+    await SecureStore.setItemAsync('twpos.operator-session.v1', JSON.stringify({
+      token: 'old-server-token',
+      issuerOrigin: 'https://original.example.test',
+      operator: { accountUserId: 'user-1', staffId: IDS.staff, storeId: IDS.store, deviceId: 'device-1', permissions: ['checkout'] },
+      expiresAt: '2099-07-18T12:00:00.000Z',
+    }));
+
+    await expect(loadOperatorSession()).resolves.toBeNull();
+    expect(getOperatorSessionToken()).toBeNull();
+  });
+
+  it('revokes operator session and signs out before persisting a serverUrl change', async () => {
+    useAuth.setState({ token: 'account-jwt', tokenIssuerOrigin: 'https://one.example.test', locked: false });
+    useSettings.setState({
+      serverUrl: 'https://one.example.test',
+      dataSource: 'tradingweb',
+      storeId: IDS.store,
+      pricingVersion: 'pricing-v1',
+    });
+    vi.mocked(globalThis.fetch)
+      .mockResolvedValueOnce(json({ data: {
+        contract_version: 'pos-v1', store: { id: IDS.store, name: 'Main Store' }, currency: 'USD', tax_rate: '0',
+        promotions: [], pricing_version: 'pricing-v1', payment_methods: [], operator_session_ttl_seconds: 28800, approval_ttl_seconds: 300,
+      } }))
+      .mockResolvedValueOnce(json({ data: {
+        token: 'op-token-1',
+        operator: { accountUserId: 'user-1', staffId: IDS.staff, storeId: IDS.store, deviceId: 'device-1', permissions: ['checkout'] },
+        expiresAt: '2099-07-18T12:00:00.000Z',
+      } }, 201))
+      .mockResolvedValueOnce(json({ data: { revoked: true } }));
+
+    await unlockOperator(IDS.staff, '1234', IDS.store);
+    await expect(changeServerUrlWithReauth('https://two.example.test')).resolves.toEqual({
+      changed: true,
+      cleanupError: null,
+    });
+
+    // DELETE went to the OLD server (one.example.test), NEVER the new one!
+    expect(vi.mocked(globalThis.fetch).mock.calls[2][0]).toBe(
+      'https://one.example.test/api/admin/pos/operator-sessions/current',
+    );
+    expect(useAuth.getState()).toMatchObject({ token: null, tokenIssuerOrigin: null, locked: true });
+    expect(getOperatorSessionToken()).toBeNull();
+    expect(useSettings.getState()).toMatchObject({
+      serverUrl: 'https://two.example.test',
+      storeId: null,
+      pricingVersion: null,
+    });
+  });
+
+  it('revokes session and signs out before applyRuntimeConfigWithReauth changes serverUrl', async () => {
+    useAuth.setState({ token: 'account-jwt', tokenIssuerOrigin: 'https://one.example.test', locked: false });
+    useSettings.setState({
+      serverUrl: 'https://one.example.test',
+      dataSource: 'tradingweb',
+      storeId: IDS.store,
+      pricingVersion: 'pricing-v1',
+    });
+
+    const result = await applyRuntimeConfigWithReauth({
+      serverUrl: 'https://two.example.test',
+      currency: 'EUR',
+    });
+
+    expect(result.reauthenticated).toBe(true);
+    expect(useAuth.getState()).toMatchObject({ token: null, tokenIssuerOrigin: null, locked: true });
+    expect(useSettings.getState()).toMatchObject({
+      serverUrl: 'https://two.example.test',
+      currency: 'EUR',
+      storeId: null,
+      pricingVersion: null,
+    });
   });
 
   it('bootstraps the store, stores the raw token only in SecureStore, and revokes it on lock', async () => {
-    useAuth.setState({ token: 'account-jwt' });
+    useAuth.setState({ token: 'account-jwt', tokenIssuerOrigin: 'https://example.test' });
     useAuth.setState({
       currentStaff: { id: IDS.staff, name: 'Clerk', role: 'staff', permissions: [] },
       staffList: [{ id: IDS.staff, name: 'Clerk', role: 'staff', permissions: [] }],
@@ -127,7 +243,14 @@ describe('TradingWEB operator session', () => {
   });
 
   it('clears both the expired account token and operator session before reauthentication', async () => {
-    useAuth.setState({ token: 'expired-account-jwt', account: null, staffList: [], currentStaff: null, locked: false });
+    useAuth.setState({
+      token: 'expired-account-jwt',
+      tokenIssuerOrigin: 'https://example.test',
+      account: null,
+      staffList: [],
+      currentStaff: null,
+      locked: false,
+    });
     useSettings.setState({ serverUrl: 'https://example.test', dataSource: 'tradingweb' });
     vi.mocked(globalThis.fetch)
       .mockResolvedValueOnce(json({ data: {
@@ -158,7 +281,14 @@ describe('TradingWEB operator session', () => {
   });
 
   it('does not finish reauthentication while local credentials are still deleting', async () => {
-    useAuth.setState({ token: 'expired-account-jwt', account: null, staffList: [], currentStaff: null, locked: false });
+    useAuth.setState({
+      token: 'expired-account-jwt',
+      tokenIssuerOrigin: 'https://example.test',
+      account: null,
+      staffList: [],
+      currentStaff: null,
+      locked: false,
+    });
     useSettings.setState({ serverUrl: 'https://example.test', dataSource: 'tradingweb' });
     vi.mocked(globalThis.fetch)
       .mockResolvedValueOnce(json({ data: {
@@ -198,7 +328,14 @@ describe('TradingWEB operator session', () => {
   });
 
   it('fails closed only after it also clears the operator session when account cleanup fails', async () => {
-    useAuth.setState({ token: 'expired-account-jwt', account: null, staffList: [], currentStaff: null, locked: false });
+    useAuth.setState({
+      token: 'expired-account-jwt',
+      tokenIssuerOrigin: 'https://example.test',
+      account: null,
+      staffList: [],
+      currentStaff: null,
+      locked: false,
+    });
     useSettings.setState({ serverUrl: 'https://example.test', dataSource: 'tradingweb' });
     vi.mocked(globalThis.fetch)
       .mockResolvedValueOnce(json({ data: {
@@ -224,7 +361,14 @@ describe('TradingWEB operator session', () => {
   });
 
   it('clears local credentials and reports a failed remote revoke without blocking the reauthentication handoff', async () => {
-    useAuth.setState({ token: 'expired-account-jwt', account: null, staffList: [], currentStaff: null, locked: false });
+    useAuth.setState({
+      token: 'expired-account-jwt',
+      tokenIssuerOrigin: 'https://example.test',
+      account: null,
+      staffList: [],
+      currentStaff: null,
+      locked: false,
+    });
     useSettings.setState({ serverUrl: 'https://example.test', dataSource: 'tradingweb' });
     vi.mocked(globalThis.fetch)
       .mockResolvedValueOnce(json({ data: {

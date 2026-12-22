@@ -114,7 +114,7 @@ function pinDigest(pin: string, salt: string, iterations: number): string {
 }
 
 /** 定长比较，避免早退短路带来的时序侧信道（JS 无法完全恒定，仅尽力）。 */
-function timingSafeEqualHex(a: string, b: string): boolean {
+export function timingSafeEqualHex(a: string, b: string): boolean {
   if (a.length !== b.length) return false;
   let diff = 0;
   for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);

@@ -6,6 +6,7 @@ import type { TradingWebDataSource as TradingWebDataSourceType } from './adapter
 import type { PosDataSource, PosSourceScope } from './types';
 import {
   getOperatorDeviceId,
+  getOperatorSessionIssuerOrigin,
   getOperatorSessionToken,
   getUsableOperatorSessionStaffId,
 } from '@/services/operatorSession';
@@ -21,7 +22,9 @@ function getHttp(): HttpClient {
     http = new HttpClient(() => ({
       baseUrl: useSettings.getState().serverUrl,
       token: useAuth.getState().token,
+      tokenIssuerOrigin: useAuth.getState().tokenIssuerOrigin,
       operatorSessionToken: getOperatorSessionToken(),
+      operatorSessionIssuerOrigin: getOperatorSessionIssuerOrigin(),
       deviceId: getOperatorDeviceId(),
     }));
   }

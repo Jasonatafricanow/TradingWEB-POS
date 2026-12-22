@@ -109,27 +109,50 @@ export default function Login() {
   const doConnect = async () => {
     setBusy(true);
     try {
+      const nextServerUrl = serverUrl.trim();
+      const liveCart = useCart.getState();
+      const liveBusinessCount = liveCart.lines.length + liveCart.holds.length + (liveCart.exchange ? 1 : 0)
+        + usePending.getState().items.length;
+      const liveFinancialCount = serverFinancialStateCount(useShift.getState());
+      const currentSettings = useSettings.getState();
+      const previousIdentity = {
+        dataSource: resolveEnabledDataSource(currentSettings.dataSource),
+        serverUrl: currentSettings.serverUrl,
+        storeId: currentSettings.storeId,
+      };
       if (!canSwitchSource(
-        { dataSource: activeDataSource, serverUrl: settings.serverUrl, storeId: settings.storeId },
-        { dataSource: mode, serverUrl: serverUrl.trim(), storeId: mode === 'tradingweb' ? settings.storeId : null },
-        businessStateCount,
-        financialStateCount,
+        previousIdentity,
+        { dataSource: mode, serverUrl: nextServerUrl, storeId: mode === 'tradingweb' ? previousIdentity.storeId : null },
+        liveBusinessCount,
+        liveFinancialCount,
       )) {
         Alert.alert(t('auth.cannot_switch_source_title'), t('auth.cannot_switch_source_body'));
         return;
       }
-      settings.set({ dataSource: mode, serverUrl: serverUrl.trim() });
-      const ds = getDataSourceByKind(mode);
       if (mode === 'tradingweb' && (!email.trim() || !password)) {
         Alert.alert(t('auth.credentials_prompt_title'), t('auth.credentials_prompt_body'));
         return;
       }
+      settings.set({ dataSource: mode, serverUrl: nextServerUrl });
+      const ds = getDataSourceByKind(mode);
       const { token, staff } = await ds.login(email.trim() || 'demo', password || 'demo');
-      // 先落 token（HttpClient 从 auth store 取 Authorization），再拉员工列表
-      auth.signIn(token, staff, [staff]);
+      // 先落 token（HttpClient 从 auth store 取 Authorization 并绑定签发源），再拉员工列表
+      auth.signIn(token, staff, [staff], mode === 'tradingweb' ? nextServerUrl : null);
       const staffList = await ds.fetchStaff().catch(() => [] as typeof auth.staffList);
-      if (staffList.length > 0) auth.setStaffList(staffList);
       const first = staffList[0] ?? staff;
+      // 跨店隔离：在写入 settings.storeId 之前，先校验新登录账号的 first.storeId 是否与现有业务/班次状态冲突。
+      if (mode === 'tradingweb' && first.storeId && !canSwitchSource(
+        previousIdentity,
+        { dataSource: mode, serverUrl: nextServerUrl, storeId: first.storeId },
+        liveBusinessCount,
+        liveFinancialCount,
+      )) {
+        await lockOperator().catch(() => {});
+        await auth.signOut().catch(() => {});
+        Alert.alert(t('auth.cannot_switch_store_title'), t('auth.cannot_switch_store_body'));
+        return;
+      }
+      if (staffList.length > 0) auth.setStaffList(staffList);
       setStaffId(first.id);
       if (first.storeId) {
         setStoreId(first.storeId);

@@ -6,6 +6,7 @@
 import { parseTradingWebErrorEnvelope, translateApiErrorCode } from '@/i18n/core/api-errors';
 import type { TradingWebErrorParamValue } from '@/i18n/core/api-errors';
 import type { Locale } from '@/i18n';
+import { normalizedServerOrigin } from '@/services/sourceIdentity';
 
 export class ApiError extends Error {
   constructor(
@@ -39,8 +40,30 @@ export class ApiValidationError extends ApiError {
 export interface HttpConfig {
   baseUrl: string;
   token: string | null;
+  /** 签发 account JWT 的规范化服务器 origin；与当前 baseUrl origin 不一致时拒绝附带 Authorization。 */
+  tokenIssuerOrigin?: string | null;
   operatorSessionToken?: string | null;
+  /** 签发 operator session 的规范化服务器 origin；与当前 baseUrl origin 不一致时拒绝附带 X-POS-Operator-Session。 */
+  operatorSessionIssuerOrigin?: string | null;
   deviceId?: string | null;
+}
+
+export interface HttpOperatorSessionOverride {
+  token: string;
+  deviceId: string;
+  issuerOrigin: string;
+}
+
+export interface HttpRequestOptions {
+  method?: string;
+  body?: unknown;
+  timeoutMs?: number;
+  /** 单次请求级操作员会话覆盖（用于店长临时审批/撤销），避免修改模块全局会话状态。 */
+  operatorSessionOverride?: HttpOperatorSessionOverride;
+}
+
+function isDevRuntime(): boolean {
+  return typeof __DEV__ !== 'undefined' && __DEV__ === true;
 }
 
 function resolveAllowedBaseUrl(baseUrl: string): string {
@@ -51,9 +74,9 @@ function resolveAllowedBaseUrl(baseUrl: string): string {
     throw new ApiError("未配置有效的服务器地址（设置 → 服务器地址）", 0, undefined, "SERVER_URL_REQUIRED");
   }
 
-  const localHosts = new Set(["localhost", "127.0.0.1", "::1", "10.0.2.2"]);
+  const localHosts = new Set(["localhost", "127.0.0.1", "::1", "[::1]", "10.0.2.2"]);
   const isHttps = parsed.protocol === "https:";
-  const isLocalDevHttp = parsed.protocol === "http:" && localHosts.has(parsed.hostname);
+  const isLocalDevHttp = isDevRuntime() && parsed.protocol === "http:" && localHosts.has(parsed.hostname);
 
   if (!isHttps && !isLocalDevHttp) {
     throw new ApiError(
@@ -72,17 +95,42 @@ export class HttpClient {
 
   async request<T>(
     path: string,
-    opts: { method?: string; body?: unknown; timeoutMs?: number } = {}
+    opts: HttpRequestOptions = {}
   ): Promise<T> {
-    const { baseUrl, token, operatorSessionToken, deviceId } = this.getConfig();
+    const {
+      baseUrl,
+      token,
+      tokenIssuerOrigin,
+      operatorSessionToken,
+      operatorSessionIssuerOrigin,
+      deviceId,
+    } = this.getConfig();
     if (!baseUrl) {
       throw new ApiError("未配置有效的服务器地址（设置 → 服务器地址）", 0, undefined, "SERVER_URL_REQUIRED");
     }
-    const url = resolveAllowedBaseUrl(baseUrl) + path;
+    const resolvedBaseUrl = resolveAllowedBaseUrl(baseUrl);
+    const baseOrigin = normalizedServerOrigin(resolvedBaseUrl);
+    if (!baseOrigin) {
+      throw new ApiError("未配置有效的服务器地址（设置 → 服务器地址）", 0, undefined, "SERVER_URL_REQUIRED");
+    }
+    const url = resolvedBaseUrl + path;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), opts.timeoutMs ?? 15000);
     let res: Response;
     try {
+      const resolvedTokenOrigin = normalizedServerOrigin(tokenIssuerOrigin);
+      const attachAuth = Boolean(
+        token
+        && path !== '/api/auth/login'
+        && resolvedTokenOrigin
+        && resolvedTokenOrigin === baseOrigin,
+      );
+
+      const effectiveOperatorToken = opts.operatorSessionOverride?.token ?? operatorSessionToken ?? null;
+      const effectiveDeviceId = opts.operatorSessionOverride?.deviceId ?? deviceId ?? null;
+      const effectiveOperatorOrigin = normalizedServerOrigin(
+        opts.operatorSessionOverride?.issuerOrigin ?? operatorSessionIssuerOrigin,
+      );
       const operatorFreePaths = new Set([
         '/api/admin/pos/operator-sessions',
       ]);
@@ -90,16 +138,20 @@ export class HttpClient {
         && !operatorFreePaths.has(path)
         && !path.startsWith('/api/admin/pos/bootstrap')
         && !path.startsWith('/api/admin/pos/catalog')
-        && operatorSessionToken
-        && deviceId;
+        && Boolean(
+          effectiveOperatorToken
+          && effectiveDeviceId
+          && effectiveOperatorOrigin
+          && effectiveOperatorOrigin === baseOrigin,
+        );
       res = await fetch(url, {
         method: opts.method ?? 'GET',
         headers: {
           'Content-Type': 'application/json',
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          ...(attachAuth ? { Authorization: `Bearer ${token}` } : {}),
           ...(includeOperator ? {
-            'X-POS-Operator-Session': operatorSessionToken,
-            'X-POS-Device-ID': deviceId,
+            'X-POS-Operator-Session': effectiveOperatorToken!,
+            'X-POS-Device-ID': effectiveDeviceId!,
           } : {}),
         },
         body: opts.body === undefined ? undefined : JSON.stringify(opts.body),

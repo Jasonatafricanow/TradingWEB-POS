@@ -23,7 +23,9 @@ function makeSource(): TradingWebDataSource {
     new HttpClient(() => ({
       baseUrl: 'https://example.test',
       token: 'account-token',
+      tokenIssuerOrigin: 'https://example.test',
       operatorSessionToken: 'operator-token',
+      operatorSessionIssuerOrigin: 'https://example.test',
       deviceId: 'android-installation-1',
     })),
     () => ({ storeId: IDS.store, pricingVersion: 'pricing-v1' }),

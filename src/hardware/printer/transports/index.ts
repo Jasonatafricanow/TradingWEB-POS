@@ -8,6 +8,13 @@ import { DriverMissingError } from '../types';
 import type { ITransport } from '../types';
 import { toBase64 } from '../escpos/charset';
 import { ensureBlePermissions } from '../../blePermissions';
+import {
+  SAFE_PRINTER_PORTS,
+  validateNetworkPrinterTarget,
+  type NetworkPrinterValidationResult,
+} from '../networkPolicy';
+
+export { SAFE_PRINTER_PORTS, validateNetworkPrinterTarget, type NetworkPrinterValidationResult };
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -35,9 +42,19 @@ export function bleTransportAvailable(): { ok: boolean; reason?: string } {
 export class NetworkTransport implements ITransport {
   private socket: any = null;
 
-  constructor(private host: string, private port: number) {}
+  constructor(
+    private host: string,
+    private port: number,
+    private allowCustomPort = false,
+  ) {}
 
   open(): Promise<void> {
+    const check = validateNetworkPrinterTarget(this.host, this.port, {
+      allowCustomPort: this.allowCustomPort,
+    });
+    if (!check.ok) {
+      return Promise.reject(new Error(check.reason));
+    }
     let TcpSocket: any;
     try {
       TcpSocket = require('react-native-tcp-socket');
@@ -48,10 +65,10 @@ export class NetworkTransport implements ITransport {
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => {
         try { this.socket?.destroy(); } catch {}
-        reject(new Error(`连接打印机超时 ${this.host}:${this.port}`));
+        reject(new Error(`连接打印机超时 ${check.host}:${check.port}`));
       }, 5000);
       try {
-        this.socket = Tcp.createConnection({ host: this.host, port: this.port }, () => {
+        this.socket = Tcp.createConnection({ host: check.host, port: check.port }, () => {
           clearTimeout(timer);
           resolve();
         });

@@ -1,9 +1,24 @@
+import * as SecureStore from 'expo-secure-store';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/api';
-import type { CreateOrderInput } from '@/api/types';
+import type { CreateOrderInput, PendingOrderSourceScope } from '@/api/types';
+import { useSettings } from '@/stores/settings';
 import { migratePendingState, usePending, type PendingOrder } from '../pending';
 
-const source = vi.hoisted(() => ({ createOrder: vi.fn() }));
+const SCOPE: PendingOrderSourceScope = {
+  serverUrl: 'https://example.test',
+  storeId: 'store-1',
+  pricingVersion: 'pricing-v1',
+};
+
+const source = vi.hoisted(() => ({
+  createOrder: vi.fn(),
+  getPendingOrderScope: vi.fn((): PendingOrderSourceScope | null => ({
+    serverUrl: 'https://example.test',
+    storeId: 'store-1',
+    pricingVersion: 'pricing-v1',
+  })),
+}));
 
 vi.mock('@/api', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/api')>()),
@@ -30,12 +45,18 @@ const input = (): CreateOrderInput => ({
 describe('pending order state machine', () => {
   beforeEach(() => {
     usePending.setState({ items: [], syncing: false });
+    useSettings.setState({
+      serverUrl: SCOPE.serverUrl,
+      storeId: SCOPE.storeId,
+      pricingVersion: SCOPE.pricingVersion,
+    });
     source.createOrder.mockReset();
+    source.getPendingOrderScope.mockReset().mockReturnValue(SCOPE);
   });
 
-  it('creates a pending queue record with an immutable checkout request', () => {
+  it('creates a pending queue record with an immutable request, frozen sourceScope, and keyed HMAC-SHA256 at enqueue time', async () => {
     const request = input();
-    const order = usePending.getState().add(
+    const order = await usePending.getState().add(
       request,
       new ApiError('offline', 0, null, 'NETWORK', true),
     );
@@ -43,16 +64,38 @@ describe('pending order state machine', () => {
     expect(order).toMatchObject({
       status: 'pending',
       idempotencyKey: 'pos-offline-001',
+      sourceScope: SCOPE,
       request,
       attempts: 0,
       lastAttemptAt: null,
       serverOrderId: null,
     });
+    expect(order.requestHash).toMatch(/^hmac-[0-9a-f]{64}$/);
+    expect(Object.isFrozen(order.sourceScope)).toBe(true);
     expect(order.request).not.toBe(request);
   });
 
-  it('resumes a persisted syncing record with its original idempotency key', async () => {
-    const order = usePending.getState().add(
+  it('fails closed at enqueue time when store scope or SecureStore HMAC key is unavailable', async () => {
+    useSettings.setState({ serverUrl: 'https://example.test', storeId: null, pricingVersion: null });
+    await expect(
+      usePending.getState().add(input(), new ApiError('offline', 0, null, 'NETWORK', true)),
+    ).rejects.toMatchObject({ code: 'PENDING_SCOPE_REQUIRED' });
+    expect(usePending.getState().items).toHaveLength(0);
+
+    useSettings.setState({
+      serverUrl: SCOPE.serverUrl,
+      storeId: SCOPE.storeId,
+      pricingVersion: SCOPE.pricingVersion,
+    });
+    vi.mocked(SecureStore.getItemAsync).mockRejectedValueOnce(new Error('Keystore unavailable'));
+    await expect(
+      usePending.getState().add(input(), new ApiError('offline', 0, null, 'NETWORK', true)),
+    ).rejects.toMatchObject({ code: 'PENDING_INTEGRITY_KEY_UNAVAILABLE' });
+    expect(usePending.getState().items).toHaveLength(0);
+  });
+
+  it('resumes a persisted syncing record with its original idempotency key and sourceScope', async () => {
+    const order = await usePending.getState().add(
       input(),
       new ApiError('offline', 0, null, 'NETWORK', true),
     );
@@ -60,16 +103,19 @@ describe('pending order state machine', () => {
     source.createOrder.mockResolvedValue({ id: 'server-order-1' });
 
     await expect(usePending.getState().syncAll()).resolves.toEqual({ ok: 1, fail: 0 });
-    expect(source.createOrder).toHaveBeenCalledWith(order.request, { occurredAt: order.createdAt });
+    expect(source.createOrder).toHaveBeenCalledWith(order.request, {
+      occurredAt: order.createdAt,
+      sourceScope: SCOPE,
+    });
     expect(usePending.getState().items).toEqual([]);
   });
 
   it('resumes only the selected blocked 401 record after reauthentication', async () => {
-    const selected = usePending.getState().add(
+    const selected = await usePending.getState().add(
       input(),
       new ApiError('expired', 401, null, 'AUTH_REQUIRED', false),
     );
-    const other = usePending.getState().add(
+    const other = await usePending.getState().add(
       { ...input(), clientRef: 'pos-offline-002' },
       new ApiError('expired', 401, null, 'AUTH_REQUIRED', false),
     );
@@ -91,12 +137,15 @@ describe('pending order state machine', () => {
 
     source.createOrder.mockResolvedValue({ id: 'server-order-401' });
     await expect(usePending.getState().syncAll()).resolves.toEqual({ ok: 1, fail: 0 });
-    expect(source.createOrder).toHaveBeenCalledWith(selected.request, { occurredAt: selected.createdAt });
-    expect(source.createOrder).not.toHaveBeenCalledWith(other.request, { occurredAt: other.createdAt });
+    expect(source.createOrder).toHaveBeenCalledWith(selected.request, {
+      occurredAt: selected.createdAt,
+      sourceScope: SCOPE,
+    });
+    expect(source.createOrder).not.toHaveBeenCalledWith(other.request, expect.anything());
   });
 
-  it('does not resume a different blocked 401 record', () => {
-    const order = usePending.getState().add(
+  it('does not resume a different blocked 401 record', async () => {
+    const order = await usePending.getState().add(
       input(),
       new ApiError('expired', 401, null, 'AUTH_REQUIRED', false),
     );
@@ -109,8 +158,8 @@ describe('pending order state machine', () => {
     });
   });
 
-  it('refuses deletion while global or item sync is in flight and reports whether a record was removed', () => {
-    const order = usePending.getState().add(
+  it('refuses deletion while global or item sync is in flight and reports whether a record was removed', async () => {
+    const order = await usePending.getState().add(
       input(),
       new ApiError('offline', 0, null, 'NETWORK', true),
     );
@@ -129,11 +178,11 @@ describe('pending order state machine', () => {
   });
 
   it('syncs only the selected pending record from a row retry', async () => {
-    const selected = usePending.getState().add(
+    const selected = await usePending.getState().add(
       input(),
       new ApiError('offline', 0, null, 'NETWORK', true),
     );
-    const other = usePending.getState().add(
+    const other = await usePending.getState().add(
       { ...input(), clientRef: 'pos-offline-002' },
       new ApiError('offline', 0, null, 'NETWORK', true),
     );
@@ -142,12 +191,15 @@ describe('pending order state machine', () => {
     await expect(usePending.getState().syncOne(selected.id)).resolves.toEqual({ ok: 1, fail: 0 });
 
     expect(source.createOrder).toHaveBeenCalledTimes(1);
-    expect(source.createOrder).toHaveBeenCalledWith(selected.request, { occurredAt: selected.createdAt });
+    expect(source.createOrder).toHaveBeenCalledWith(selected.request, {
+      occurredAt: selected.createdAt,
+      sourceScope: SCOPE,
+    });
     expect(usePending.getState().items).toEqual([other]);
   });
 
   it('retries a needs_reconcile sale only when a person asks, never in sync-all', async () => {
-    const parked = usePending.getState().add(input(), new ApiError('offline', 0, null, 'NETWORK', true));
+    const parked = await usePending.getState().add(input(), new ApiError('offline', 0, null, 'NETWORK', true));
     usePending.setState({ items: [{ ...parked, status: 'needs_reconcile' }] });
     source.createOrder.mockResolvedValue({ id: 'server-order-reconciled' });
 
@@ -159,34 +211,40 @@ describe('pending order state machine', () => {
   });
 });
 
-describe('pending store v3 migration', () => {
+describe('pending store v3/v4 migration', () => {
   const snapshot = (status: number, code: string) => ({ message: 'x', status, code, retryable: false, occurredAt: '2026-12-05T00:00:00Z' });
   const order = (id: string, status: number, code: string): PendingOrder => ({
-    id, idempotencyKey: id, requestHash: 'h', request: { ...input(), clientRef: id }, status: 'blocked',
+    id, idempotencyKey: id, requestHash: 'h', sourceScope: null, request: { ...input(), clientRef: id }, status: 'blocked',
     createdAt: '2026-12-05T00:00:00Z', firstError: snapshot(status, code), lastError: snapshot(status, code),
     attempts: 1, lastAttemptAt: null, serverOrderId: null,
   });
 
-  it('requeues oversold and wrong-cashier sales, parks other refusals, keeps 401/integrity blocked', () => {
+  it('requeues oversold and wrong-cashier sales, parks other refusals, keeps 401/integrity/scope blocked', () => {
     const migrated = migratePendingState({ items: [
       order('oversold', 409, 'INSUFFICIENT_INVENTORY'),
       order('cashier', 403, 'OPERATOR_MISMATCH'),
       order('reauth', 401, 'AUTH_REQUIRED'),
       order('tampered', 0, 'PENDING_REQUEST_INTEGRITY'),
+      order('scope', 0, 'PENDING_SCOPE_MISMATCH'),
       order('unknown', 0, 'SYNC_UNKNOWN_ERROR'),
       order('server', 500, 'INTERNAL'),
     ] }, 2);
     expect(migrated.items.map((item) => [item.id, item.status])).toEqual([
       ['oversold', 'pending'], ['cashier', 'pending'], ['reauth', 'blocked'], ['tampered', 'blocked'],
-      ['unknown', 'needs_reconcile'], ['server', 'needs_reconcile'],
+      ['scope', 'blocked'], ['unknown', 'needs_reconcile'], ['server', 'needs_reconcile'],
     ]);
   });
 
-  it('chains v1 -> v3 for a legacy blocked item', () => {
+  it('chains v1 -> v4 for a legacy blocked item with explicit null sourceScope', () => {
     const migrated = migratePendingState({ items: [{
       id: 'legacy-1', input: { ...input(), clientRef: 'legacy-1' }, status: 'blocked', createdAt: '2026-11-01T00:00:00Z',
       lastError: { message: 'oversold', status: 409, code: 'INSUFFICIENT_INVENTORY', retryable: false, occurredAt: '2026-11-01T00:00:00Z' },
     }] }, 1);
-    expect(migrated.items[0]).toMatchObject({ id: 'legacy-1', idempotencyKey: 'legacy-1', status: 'pending' });
+    expect(migrated.items[0]).toMatchObject({
+      id: 'legacy-1',
+      idempotencyKey: 'legacy-1',
+      status: 'pending',
+      sourceScope: null,
+    });
   });
 });

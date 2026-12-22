@@ -1,9 +1,15 @@
 import { ApiError, errorMessage } from '@/api';
-import type { PosDataSource } from '@/api/types';
+import type { PendingOrderSourceScope, PosDataSource } from '@/api/types';
 import type { PendingOrder, SyncErrorSnapshot } from '@/stores/pending';
 import { recordTelemetry } from '@/services/telemetry';
 import { getSyncHmacKey } from '@/services/syncIntegrityKey';
-import { hmacSha256Hex } from '@/utils/hash';
+import {
+  normalizedServerUrl,
+  normalizePendingOrderSourceScope,
+  samePendingOrderSourceScope,
+  type NormalizedPendingOrderSourceScope,
+} from '@/services/sourceIdentity';
+import { hmacSha256Hex, timingSafeEqualHex } from '@/utils/hash';
 
 export type SyncDecision = 'retry' | 'reauth' | 'block';
 
@@ -16,10 +22,11 @@ export type SyncDecision = 'retry' | 'reauth' | 'block';
  * - `reconcile`: the server refused the sale itself (e.g. price changed) or the error is unknown →
  *   kept as needs_reconcile, not retried automatically; retry or manager-approved delete by hand.
  */
-export type ReplayDecision = 'retry' | 'wait' | 'reauth' | 'reconcile';
+export type ReplayDecision = 'retry' | 'wait' | 'reauth' | 'block' | 'reconcile';
 
 export function classifyReplayError(error: ApiError): ReplayDecision {
   if (error.status === 401) return 'reauth';
+  if (error.code === 'PENDING_SCOPE_MISMATCH' || error.code === 'PENDING_REQUEST_INTEGRITY') return 'block';
   if (error.code === 'OPERATOR_MISMATCH') return 'wait';
   if (error.retryable) return 'retry';
   return 'reconcile';
@@ -56,23 +63,36 @@ export function shouldQueuePendingOrder(error: unknown): error is ApiError {
   return error instanceof ApiError && classifySyncError(error) === 'retry';
 }
 
-/** 遗留 FNV1a-32 指纹（仅防意外损坏）；新条目会在首次同步时透明升级为 HMAC。 */
-export function hashPendingRequest(input: Readonly<PendingOrder['request']>): string {
-  const json = JSON.stringify(input);
-  let hash = 2166136261;
-  for (let index = 0; index < json.length; index += 1) {
-    hash ^= json.charCodeAt(index);
-    hash = Math.imul(hash, 16777619);
-  }
-  return `fnv1a-${(hash >>> 0).toString(16)}`;
+export interface PendingOrderIntegrityFields {
+  idempotencyKey: string;
+  createdAt: string;
+  sourceScope: Readonly<PendingOrderSourceScope>;
+  request: Readonly<PendingOrder['request']>;
+}
+
+const HMAC_HASH_RE = /^hmac-([0-9a-f]{64})$/;
+
+/** 规范化待同步单 HMAC 载荷：覆盖幂等键、创建时间、源范围（serverUrl/storeId/pricingVersion）与请求体。 */
+export function buildPendingIntegrityPayload(fields: PendingOrderIntegrityFields): string {
+  return JSON.stringify({
+    v: 2,
+    idempotencyKey: fields.idempotencyKey,
+    createdAt: fields.createdAt,
+    sourceScope: {
+      serverUrl: normalizedServerUrl(fields.sourceScope.serverUrl),
+      storeId: fields.sourceScope.storeId.trim(),
+      pricingVersion: fields.sourceScope.pricingVersion.trim(),
+    },
+    request: fields.request,
+  });
 }
 
 /** 带密钥的 HMAC-SHA256 指纹（密钥存 SecureStore，防重算篡改）。 */
-export async function hmacPendingRequest(
-  input: Readonly<PendingOrder['request']>,
+export async function hmacPendingOrder(
+  fields: PendingOrderIntegrityFields,
   keyHex: string,
 ): Promise<string> {
-  return `hmac-${hmacSha256Hex(keyHex, JSON.stringify(input))}`;
+  return `hmac-${hmacSha256Hex(keyHex, buildPendingIntegrityPayload(fields))}`;
 }
 
 export function syncErrorSnapshot(error: ApiError): SyncErrorSnapshot {
@@ -100,32 +120,74 @@ function integrityError(): ApiError {
   );
 }
 
-/**
- * 校验/升级待同步单指纹：
- * - `hmac-` 条目用 SecureStore 密钥校验；密钥不可用或指纹不符 → fail-closed 阻断。
- * - 遗留 `fnv1a-` 条目先按旧指纹校验，通过后透明升级为 HMAC。
- * ok=false 时调用方必须阻断发送。
- */
-async function resolveIntegrity(order: PendingOrder): Promise<{ order: PendingOrder; ok: boolean }> {
-  if (order.idempotencyKey !== order.request.clientRef) return { order, ok: false };
-  const key = await getSyncHmacKey();
-  if (order.requestHash.startsWith('hmac-')) {
-    if (!key) return { order, ok: false };
-    const expected = await hmacPendingRequest(order.request, key);
-    return { order, ok: order.requestHash === expected };
+function scopeMismatchError(): ApiError {
+  return new ApiError(
+    'Pending order source scope does not match the active authenticated store. The order was not sent to the server.',
+    0,
+    undefined,
+    'PENDING_SCOPE_MISMATCH',
+    false,
+  );
+}
+
+function resolveActivePendingScope(source: PosDataSource): NormalizedPendingOrderSourceScope | null {
+  if (typeof source.getPendingOrderScope === 'function') {
+    return normalizePendingOrderSourceScope(source.getPendingOrderScope());
   }
-  if (order.requestHash !== hashPendingRequest(order.request)) return { order, ok: false };
-  if (!key) return { order, ok: true };
-  const requestHash = await hmacPendingRequest(order.request, key);
-  return { order: { ...order, requestHash }, ok: true };
+  return null;
+}
+
+/**
+ * 严格校验待同步单 HMAC-SHA256 指纹（fail-closed）：
+ * - 拒绝任何无密钥 fnv1a- 降级指纹，绝不透明重签无密钥记录。
+ * - SecureStore 密钥不可用、字段篡改（含 idempotencyKey/createdAt/sourceScope/request）或摘要不符一律阻断。
+ * - 使用定长比较 timingSafeEqualHex 比对摘要。
+ */
+async function resolveIntegrity(order: PendingOrder): Promise<{
+  order: PendingOrder;
+  sourceScope: NormalizedPendingOrderSourceScope | null;
+  ok: boolean;
+}> {
+  if (!order.idempotencyKey || order.idempotencyKey !== order.request.clientRef) {
+    return { order, sourceScope: null, ok: false };
+  }
+  if (!order.createdAt || !Number.isFinite(Date.parse(order.createdAt))) {
+    return { order, sourceScope: null, ok: false };
+  }
+  const sourceScope = normalizePendingOrderSourceScope(order.sourceScope);
+  if (!sourceScope) {
+    return { order, sourceScope: null, ok: false };
+  }
+  const match = typeof order.requestHash === 'string' ? HMAC_HASH_RE.exec(order.requestHash) : null;
+  if (!match) {
+    return { order, sourceScope: null, ok: false };
+  }
+  const key = await getSyncHmacKey();
+  if (!key) {
+    return { order, sourceScope: null, ok: false };
+  }
+  const expected = await hmacPendingOrder({
+    idempotencyKey: order.idempotencyKey,
+    createdAt: order.createdAt,
+    sourceScope,
+    request: order.request,
+  }, key);
+  const expectedDigest = expected.slice('hmac-'.length);
+  const ok = timingSafeEqualHex(match[1], expectedDigest);
+  return { order, sourceScope: ok ? sourceScope : null, ok };
 }
 
 export async function syncPendingOrder(order: PendingOrder, source: PosDataSource, pendingCount = 1): Promise<PendingOrder> {
   if (order.status !== 'pending') return order;
 
   const resolved = await resolveIntegrity(order);
-  if (!resolved.ok) {
+  if (!resolved.ok || !resolved.sourceScope) {
     return { ...order, status: 'blocked', lastError: syncErrorSnapshot(integrityError()) };
+  }
+
+  const activeScope = resolveActivePendingScope(source);
+  if (!samePendingOrderSourceScope(resolved.sourceScope, activeScope)) {
+    return { ...order, status: 'blocked', lastError: syncErrorSnapshot(scopeMismatchError()) };
   }
 
   const attempting: PendingOrder = {
@@ -136,8 +198,12 @@ export async function syncPendingOrder(order: PendingOrder, source: PosDataSourc
   };
 
   try {
-    // Every queued order is a sale the till already completed, so it is replayed as a fact.
-    const serverOrder = await source.createOrder(attempting.request, { occurredAt: order.createdAt });
+    // Every queued order is a sale the till already completed, so it is replayed as a fact
+    // with its verified immutable sourceScope.
+    const serverOrder = await source.createOrder(attempting.request, {
+      occurredAt: order.createdAt,
+      sourceScope: resolved.sourceScope,
+    });
     return {
       ...attempting,
       status: 'synced',
@@ -151,7 +217,7 @@ export async function syncPendingOrder(order: PendingOrder, source: PosDataSourc
       ...attempting,
       status: decision === 'retry' || decision === 'wait'
         ? 'pending'
-        : decision === 'reauth' ? 'blocked' : 'needs_reconcile',
+        : decision === 'reauth' || decision === 'block' ? 'blocked' : 'needs_reconcile',
       lastError: syncErrorSnapshot(error),
     };
   }

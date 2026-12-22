@@ -1,5 +1,6 @@
 import { CURRENCY_SYMBOL, type Currency } from '@/utils/money';
 import { parseAllowedDataSource } from '@/api/dataSourcePolicy';
+import { normalizedServerUrl } from '@/services/sourceIdentity';
 
 /**
  * 通用部署配置模块（2026-08-12 新增）
@@ -22,7 +23,7 @@ import { parseAllowedDataSource } from '@/api/dataSourcePolicy';
 //    或构建时注入：POS_DEFAULT_SERVER_URL=... POS_DEFAULT_STORE_ID=...
 export const DEFAULT_BUILD_CONFIG: BuildConfig = {
   dataSource: 'tradingweb', // 'mock' | 'tradingweb'
-  serverUrl: 'https://fjglobal.online', // 伦敦服务器 tradingWEB 生产环境（nginx → 127.0.0.1:3000）
+  serverUrl: '', // 构建时通过 POS_DEFAULT_SERVER_URL 注入，或运行时在登录/设置页配置
   storeId: null,      // TradingWEB 门店 UUID（bootstrap 后自动填充，也可预置）
   currency: 'MZN',    // 'USD' | 'CNY' | 'EUR' | 'MZN'
   taxRateBps: 0,      // 基点：850 = 8.5%
@@ -70,13 +71,17 @@ export function isInsecureServerUrl(value: string): boolean {
 function envConfig(): Partial<BuildConfig> {
   const e = process.env as Record<string, string | undefined>;
   const c: Partial<BuildConfig> = {};
-  const serverUrl = normalizeServerUrl(e.POS_DEFAULT_SERVER_URL);
+  const serverUrl = normalizeServerUrl(
+    e.POS_DEFAULT_SERVER_URL ?? e.EXPO_PUBLIC_POS_DEFAULT_SERVER_URL,
+  );
   if (serverUrl) c.serverUrl = serverUrl;
-  if (e.POS_DEFAULT_STORE_ID) c.storeId = e.POS_DEFAULT_STORE_ID;
-  const currency = normalizeCurrency(e.POS_DEFAULT_CURRENCY);
+  const storeId = e.POS_DEFAULT_STORE_ID ?? e.EXPO_PUBLIC_POS_DEFAULT_STORE_ID;
+  if (storeId) c.storeId = storeId;
+  const currency = normalizeCurrency(e.POS_DEFAULT_CURRENCY ?? e.EXPO_PUBLIC_POS_DEFAULT_CURRENCY);
   if (currency) c.currency = currency;
-  if (e.POS_DEFAULT_TAX_BPS) c.taxRateBps = Number(e.POS_DEFAULT_TAX_BPS) || 0;
-  const envSource = parseAllowedDataSource(e.POS_DEFAULT_SOURCE);
+  const taxBps = e.POS_DEFAULT_TAX_BPS ?? e.EXPO_PUBLIC_POS_DEFAULT_TAX_BPS;
+  if (taxBps) c.taxRateBps = Number(taxBps) || 0;
+  const envSource = parseAllowedDataSource(e.POS_DEFAULT_SOURCE ?? e.EXPO_PUBLIC_POS_DEFAULT_SOURCE);
   if (envSource) c.dataSource = envSource;
   return c;
 }
@@ -178,7 +183,17 @@ export function parseRuntimeConfig(text: string): RuntimeConfig | null {
   return Object.keys(out).length > 0 ? out : null;
 }
 
-/** 把运行时配置应用到 settings store（调用方确保参数合法） */
+/** 判断应用新配置是否会改变已规范化的服务器地址 */
+export function serverUrlWillChange(currentUrl: string, nextUrl: string | undefined): boolean {
+  if (nextUrl === undefined) return false;
+  return normalizedServerUrl(currentUrl) !== normalizedServerUrl(nextUrl);
+}
+
+/**
+ * 把运行时配置应用到 settings store。
+ * 涉及 serverUrl 变更时必须先显式撤销操作员会话并退出登录（调用方传 allowServerUrlChange: true），
+ * 否则 fail-closed 拒绝写入，防止向新服务器泄露旧凭据。
+ */
 export function applyRuntimeConfig(settings: {
   set: (p: Record<string, unknown>) => void;
   dataSource: 'mock' | 'tradingweb';
@@ -187,11 +202,22 @@ export function applyRuntimeConfig(settings: {
   currency: string;
   taxRateBps: number;
   store: { name: string; address: string; footer: string };
-}, cfg: RuntimeConfig): void {
+}, cfg: RuntimeConfig, options?: { allowServerUrlChange?: boolean }): void {
+  const changingServer = serverUrlWillChange(settings.serverUrl, cfg.serverUrl);
+  if (changingServer && !options?.allowServerUrlChange) {
+    throw new Error('Explicit sign-out and operator-session revocation is required before changing serverUrl.');
+  }
   const patch: Record<string, unknown> = {};
   if (cfg.dataSource) patch.dataSource = cfg.dataSource;
   if (cfg.serverUrl !== undefined) patch.serverUrl = cfg.serverUrl;
-  if (cfg.storeId !== undefined) patch.storeId = cfg.storeId;
+  if (cfg.storeId !== undefined) {
+    patch.storeId = cfg.storeId;
+  } else if (changingServer) {
+    patch.storeId = null;
+  }
+  if (changingServer) {
+    patch.pricingVersion = null;
+  }
   if (cfg.currency !== undefined) patch.currency = cfg.currency;
   if (cfg.taxRateBps !== undefined) patch.taxRateBps = cfg.taxRateBps;
   if (cfg.storeName !== undefined || cfg.storeAddress !== undefined || cfg.storeFooter !== undefined) {

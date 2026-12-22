@@ -8,7 +8,7 @@ import { Btn, Card, Empty, Field, KV, Monogram, Segment, Sheet, st, Stepper } fr
 import { ManagerPinGate } from '@/components/ManagerPinGate';
 import { formatDateTime, formatPercent, formatPosMoney, useI18n } from '@/i18n';
 import { auditLog } from '@/stores/audit';
-import { useAuth } from '@/stores/auth';
+import { isManagerOrAdminRole, useAuth } from '@/stores/auth';
 import { useCart } from '@/stores/cart';
 import type { CartLine } from '@/stores/cart';
 import { useSettings } from '@/stores/settings';
@@ -56,7 +56,7 @@ export default function CartScreen() {
   const [pendingDiscount, setPendingDiscount] = useState<CartDiscount | null>(null);
   const [pendingLine, setPendingLine] = useState<{ key: string; name: string; d: LineDiscount } | null>(null);
 
-  const needApproval = settings.approvals.discount && currentStaff?.role === 'staff';
+  const needApproval = settings.approvals.discount && !isManagerOrAdminRole(currentStaff?.role);
 
   const searchCustomers = async (q: string) => {
     setCustomerQuery(q);

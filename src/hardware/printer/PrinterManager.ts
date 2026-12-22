@@ -18,7 +18,7 @@ class PrinterManagerImpl {
       case 'escpos-network':
         return new EscPosPrinter(
           `网口打印机 ${cfg.host}:${cfg.port}`,
-          () => new NetworkTransport(cfg.host, cfg.port),
+          () => new NetworkTransport(cfg.host, cfg.port, cfg.allowCustomPort === true),
           { charset: cfg.charset, widthCols: cfg.widthCols, autoCut: cfg.autoCut }
         );
       case 'escpos-bluetooth':

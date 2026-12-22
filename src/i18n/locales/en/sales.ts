@@ -40,6 +40,7 @@ export const enSales = {
   'pending.cancel': 'Cancel',
   'pending.delete': 'Delete',
   'pending.sync_all': 'Sync now ({count} orders)',
+  'pending.queue_failed_title': 'Could not queue offline order',
   'pending.audit_delete': '删除待同步订单 {orderNumber}，金额 {amount}',
   'catalog.source.demo': 'Demo',
   'catalog.scanner.camera': 'Camera',

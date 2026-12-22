@@ -33,6 +33,8 @@ export interface PrinterConfig {
   /** 网口打印机 */
   host: string;
   port: number;
+  /** 显式放行自定义非特权打印端口（默认 false，仅允许 9100-9102） */
+  allowCustomPort?: boolean;
   /** 蓝牙打印机 */
   btDeviceId: string;
   btServiceUUID: string;
@@ -48,6 +50,7 @@ export const DEFAULT_PRINTER_CONFIG: PrinterConfig = {
   driver: 'system',
   host: '192.168.1.100',
   port: 9100,
+  allowCustomPort: false,
   btDeviceId: '',
   btServiceUUID: '000018f0-0000-1000-8000-00805f9b34fb',
   btCharacteristicUUID: '00002af1-0000-1000-8000-00805f9b34fb',

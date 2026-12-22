@@ -12,6 +12,24 @@ export interface EncoderOptions {
   widthCols: PaperWidthCols;
 }
 
+/**
+ * 清除所有 C0 (U+0000..U+001F)、DEL (U+007F) 和 C1 (U+0080..U+009F) 控制字符，
+ * 防止商品名称、客户姓名、订单备注或门店信息向小票字节流注入 ESC/POS 控制指令（如 0x1B 0x70 弹钱箱）。
+ */
+export function sanitizeEscPosText(s: string): string {
+  return String(s).replace(/[\u0000-\u001f\u007f-\u009f]/g, '');
+}
+
+/** 字节级纵深防御：剥离编码后残余的任何 C0 控制字节 (0x00-0x1F) 与 DEL (0x7F)。 */
+function stripControlBytes(bytes: Uint8Array): Uint8Array {
+  const out: number[] = [];
+  for (let i = 0; i < bytes.length; i++) {
+    const b = bytes[i];
+    if (b >= 0x20 && b !== 0x7f) out.push(b);
+  }
+  return Uint8Array.from(out);
+}
+
 export class EscPosEncoder {
   private bytes: number[] = [];
 
@@ -48,7 +66,9 @@ export class EscPosEncoder {
   }
 
   text(s: string): this {
-    return this.pushBytes(this.opts.charset === 'gbk' ? encodeGbk(s) : utf8Encode(s));
+    const safe = sanitizeEscPosText(s);
+    const encoded = this.opts.charset === 'gbk' ? encodeGbk(safe) : utf8Encode(safe);
+    return this.pushBytes(stripControlBytes(encoded));
   }
 
   line(s = ''): this {
@@ -58,19 +78,22 @@ export class EscPosEncoder {
 
   /** 左右两端对齐的一行（左侧超长自动换行） */
   row(left: string, right: string): this {
+    const safeLeft = sanitizeEscPosText(left);
+    const safeRight = sanitizeEscPosText(right);
     const w = this.opts.widthCols;
-    const rw = visualWidth(right);
+    const rw = visualWidth(safeRight);
     let lw = w - rw - 1;
     if (lw < 6) lw = 6;
-    const parts = wrapVisual(left, lw);
+    const parts = wrapVisual(safeLeft, lw);
     const first = parts.shift() ?? '';
-    this.line(padEndVisual(first, Math.max(0, w - rw)) + right);
+    this.line(padEndVisual(first, Math.max(0, w - rw)) + safeRight);
     for (const p of parts) this.line(p);
     return this;
   }
 
   hr(ch = '-'): this {
-    return this.line(ch.repeat(this.opts.widthCols));
+    const safeChar = sanitizeEscPosText(ch) || '-';
+    return this.line(safeChar.repeat(this.opts.widthCols));
   }
 
   feed(n = 3): this {

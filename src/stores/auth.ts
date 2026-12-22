@@ -10,9 +10,15 @@ import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 import type { EntityId, Staff } from '@/api/types';
 import { errorMessage } from '@/api/client';
+import { normalizedServerOrigin } from '@/services/sourceIdentity';
 import { hashPin, verifyPinHash } from '@/utils/hash';
 import { applyAttempt, isLocked, lockRemainingSec } from '@/utils/lockout';
 import type { LockInfo } from '@/utils/lockout';
+
+/** 严格角色白名单：仅明确为 admin 或 manager 时视作管理角色（fail-closed，拒绝 undefined/未知角色绕过）。 */
+export function isManagerOrAdminRole(role: string | null | undefined): role is 'admin' | 'manager' {
+  return role === 'admin' || role === 'manager';
+}
 
 /** 仅供离线 Mock/遗留本地员工使用；TradingWEB 解锁禁止使用该默认值。 */
 export const DEFAULT_PIN = '1234';
@@ -38,9 +44,39 @@ export interface PinResult {
   message?: string;
 }
 
+interface StoredAuthToken {
+  token: string;
+  issuerOrigin: string | null;
+}
+
+function parseStoredAuthToken(raw: string | null): StoredAuthToken | null {
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as Partial<StoredAuthToken> | null;
+    if (
+      parsed
+      && typeof parsed === 'object'
+      && typeof parsed.token === 'string'
+      && parsed.token.length > 0
+      && (parsed.issuerOrigin === null || typeof parsed.issuerOrigin === 'string')
+    ) {
+      const issuerOrigin = parsed.issuerOrigin === null
+        ? null
+        : normalizedServerOrigin(parsed.issuerOrigin);
+      if (parsed.issuerOrigin !== null && !issuerOrigin) return null;
+      return { token: parsed.token, issuerOrigin };
+    }
+  } catch {
+    // Legacy unbound plain-string token — fail closed and require re-authentication.
+  }
+  return null;
+}
+
 interface AuthState {
   /** 仅内存 + SecureStore，不进 AsyncStorage */
   token: string | null;
+  /** 签发 token 的规范化服务器 origin（仅内存 + SecureStore，不进 AsyncStorage） */
+  tokenIssuerOrigin: string | null;
   /** SecureStore 读取完成标志（根布局等待它再放行） */
   tokenLoaded: boolean;
   /** 最近一次写入 SecureStore 失败的告警原因（仅内存，不持久化） */
@@ -52,7 +88,7 @@ interface AuthState {
   /** 按员工 id 隔离的试错/锁定状态（避免全局共享导致一人连错锁全店、或解锁与审批互相串扰） */
   pinLockouts: Record<EntityId, LockInfo>;
   loadToken: () => Promise<void>;
-  signIn: (token: string, account: Staff, staffList: Staff[]) => void;
+  signIn: (token: string, account: Staff, staffList: Staff[], issuerServerUrl?: string | null) => void;
   setStaffList: (list: Staff[]) => void;
   /** 校验某员工 PIN（含按员工试错限速），不改变登录态 */
   verifyPin: (staffId: EntityId, pin: string) => PinResult;
@@ -115,6 +151,7 @@ export const useAuth = create<AuthState>()(
   persist(
     (set, get) => ({
       token: null,
+      tokenIssuerOrigin: null,
       tokenLoaded: false,
       tokenPersistError: null,
       account: null,
@@ -125,17 +162,32 @@ export const useAuth = create<AuthState>()(
 
       loadToken: async () => {
         try {
-          const t = await SecureStore.getItemAsync(TOKEN_KEY);
-          set({ token: t, tokenLoaded: true, tokenPersistError: null });
+          const raw = await SecureStore.getItemAsync(TOKEN_KEY);
+          const stored = parseStoredAuthToken(raw);
+          if (!stored) {
+            if (raw) {
+              await SecureStore.deleteItemAsync(TOKEN_KEY).catch(() => {});
+            }
+            set({ token: null, tokenIssuerOrigin: null, tokenLoaded: true, tokenPersistError: null });
+            return;
+          }
+          set({
+            token: stored.token,
+            tokenIssuerOrigin: stored.issuerOrigin,
+            tokenLoaded: true,
+            tokenPersistError: null,
+          });
         } catch {
-          set({ token: null, tokenLoaded: true, tokenPersistError: null });
+          set({ token: null, tokenIssuerOrigin: null, tokenLoaded: true, tokenPersistError: null });
         }
       },
 
-      signIn: (token, account, staffList) => {
+      signIn: (token, account, staffList, issuerServerUrl = null) => {
         const list = (staffList.length > 0 ? staffList : [account]).map(sanitizeStaff);
+        const issuerOrigin = normalizedServerOrigin(issuerServerUrl);
         set({
           token,
+          tokenIssuerOrigin: issuerOrigin,
           tokenLoaded: true,
           tokenPersistError: null,
           account: sanitizeStaff(account),
@@ -143,7 +195,8 @@ export const useAuth = create<AuthState>()(
           locked: true,
           currentStaff: null,
         });
-        void SecureStore.setItemAsync(TOKEN_KEY, token).catch((error: unknown) => {
+        const envelope: StoredAuthToken = { token, issuerOrigin };
+        void SecureStore.setItemAsync(TOKEN_KEY, JSON.stringify(envelope)).catch((error: unknown) => {
           const message = errorMessage(error);
           console.warn('[auth] Failed to persist auth token to SecureStore:', message);
           set({ tokenPersistError: message });
@@ -238,7 +291,15 @@ export const useAuth = create<AuthState>()(
       lock: () => set({ locked: true }),
 
       signOut: async () => {
-        set({ token: null, tokenPersistError: null, account: null, staffList: [], currentStaff: null, locked: true });
+        set({
+          token: null,
+          tokenIssuerOrigin: null,
+          tokenPersistError: null,
+          account: null,
+          staffList: [],
+          currentStaff: null,
+          locked: true,
+        });
         const results = await Promise.allSettled([
           SecureStore.deleteItemAsync(TOKEN_KEY),
           SecureStore.deleteItemAsync(LEGACY_TOKEN_KEY),

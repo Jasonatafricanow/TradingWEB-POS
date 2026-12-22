@@ -42,6 +42,7 @@ export const zhSales = {
   'pending.cancel': '取消',
   'pending.delete': '删除',
   'pending.sync_all': '立即同步（{count} 单）',
+  'pending.queue_failed_title': '无法暂存离线订单',
   'pending.audit_delete': '删除待同步订单 {orderNumber}，金额 {amount}',
   'catalog.source.demo': '演示',
   'catalog.scanner.camera': '相机',

@@ -157,6 +157,10 @@ export class MockDataSource implements PosDataSource {
     return null;
   }
 
+  getPendingOrderScope(): null {
+    return null;
+  }
+
   async ping(): Promise<PingResult> {
     await delay(80);
     return { ok: true, message: '演示模式：本地数据正常' };

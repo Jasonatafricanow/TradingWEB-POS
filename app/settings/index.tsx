@@ -3,12 +3,12 @@
 import { useRouter } from 'expo-router';
 import React, { useRef, useState } from 'react';
 import { Alert, Pressable, ScrollView, Switch, Text, TextInput, View } from 'react-native';
-import { getDataSource, getDataSourceByKind, isMissingEndpoint, localizedErrorMessage, StoreLocation } from '@/api';
+import { errorMessage, getDataSource, getDataSourceByKind, isMissingEndpoint, localizedErrorMessage, StoreLocation } from '@/api';
 import { dataSourceOptions, resolveEnabledDataSource } from '@/api/dataSourcePolicy';
 import { ManagerPinGate } from '@/components/ManagerPinGate';
 import { Btn, Card, Field, SectionTitle, Segment, Sheet, st } from '@/components/ui';
 import { auditLog } from '@/stores/audit';
-import { useAuth } from '@/stores/auth';
+import { isManagerOrAdminRole, useAuth } from '@/stores/auth';
 import { useSettings } from '@/stores/settings';
 import type { ApprovalMatrix } from '@/stores/settings';
 import { colors, font } from '@/theme';
@@ -17,10 +17,21 @@ import type { Currency } from '@/utils/money';
 import { useCart } from '@/stores/cart';
 import { usePending } from '@/stores/pending';
 import { useShift } from '@/stores/shift';
-import { canSwitchSource } from '@/services/sourceIdentity';
+import { canSwitchSource, normalizedServerOrigin, normalizedServerUrl } from '@/services/sourceIdentity';
+import {
+  applyRuntimeConfigWithReauth,
+  changeServerUrlWithReauth,
+  requireAccountReauthentication,
+} from '@/services/operatorSession';
 import { formatMoney, useI18n } from '@/i18n';
 import type { TranslationKeyWithoutParams } from '@/i18n';
-import { applyRuntimeConfig, describeConfig, isInsecureServerUrl, parseRuntimeConfig } from '@/config/deployment';
+import {
+  describeConfig,
+  isInsecureServerUrl,
+  parseRuntimeConfig,
+  serverUrlWillChange,
+  type RuntimeConfig,
+} from '@/config/deployment';
 
 const APPROVAL_ITEMS: {
   key: keyof ApprovalMatrix;
@@ -40,6 +51,8 @@ export default function Settings() {
   const activeDataSource = resolveEnabledDataSource(settings.dataSource);
   const router = useRouter();
   const [taxText, setTaxText] = useState((settings.taxRateBps / 100).toString());
+  const [serverUrlDraft, setServerUrlDraft] = useState(settings.serverUrl);
+  const [savingServer, setSavingServer] = useState(false);
   const [pinging, setPinging] = useState(false);
   // 部署配置导入（粘贴 JSON/键值，一步完成服务器/门店/货币/税率）
   const [importSheetVisible, setImportSheetVisible] = useState(false);
@@ -61,11 +74,12 @@ export default function Settings() {
   // 自定义支付方式表单
   const [newPayLabel, setNewPayLabel] = useState('');
 
-  // 设置页门禁：店员必须店长授权才能进入（可改服务器地址/关审批 → 高敏感）
+  // 设置页门禁：仅明确为 admin/manager 角色直接放行，其余均需店长授权（fail-closed）
   const role = useAuth((s) => s.currentStaff?.role);
   const staffName = useAuth((s) => s.currentStaff?.name);
-  const [approved, setApproved] = useState(role !== 'staff');
-  const approvedRef = useRef(role !== 'staff');
+  const [pinApproved, setPinApproved] = useState(false);
+  const pinApprovedRef = useRef(false);
+  const approved = isManagerOrAdminRole(role) || pinApproved;
 
   if (!approved) {
     return (
@@ -74,17 +88,94 @@ export default function Settings() {
           visible
           actionLabel={t('settings.enter')}
           onApproved={(approval) => {
-            approvedRef.current = true;
-            setApproved(true);
+            pinApprovedRef.current = true;
+            setPinApproved(true);
             auditLog('settings_enter', '店员进入设置页', staffName ?? '-', approval.managerName);
           }}
           onClose={() => {
-            if (!approvedRef.current) router.back();
+            if (!pinApprovedRef.current) router.back();
           }}
         />
       </View>
     );
   }
+
+  const serverUrlDirty = normalizedServerUrl(serverUrlDraft) !== normalizedServerUrl(settings.serverUrl);
+
+  const commitServerUrlChange = async (trimmedUrl: string) => {
+    setSavingServer(true);
+    try {
+      const result = await changeServerUrlWithReauth(trimmedUrl);
+      if (result.changed) {
+        auditLog('settings_change', `服务器地址变更为 ${trimmedUrl}`, staffName ?? '-');
+        setServerUrlDraft(trimmedUrl);
+        router.replace('/login');
+      }
+    } catch (error) {
+      Alert.alert(t('settings.server_change_failed_title'), errorMessage(error));
+    } finally {
+      setSavingServer(false);
+    }
+  };
+
+  const requestSaveServerUrl = () => {
+    const trimmed = serverUrlDraft.trim();
+    if (!normalizedServerOrigin(trimmed)) {
+      Alert.alert(t('settings.server_url_invalid_title'), t('settings.server_url_invalid_body'));
+      return;
+    }
+    const allowed = canSwitchSource(
+      { dataSource: activeDataSource, serverUrl: settings.serverUrl, storeId: settings.storeId },
+      { dataSource: activeDataSource, serverUrl: trimmed, storeId: settings.storeId },
+      businessStateCount,
+      financialStateCount,
+    );
+    if (!allowed) {
+      Alert.alert(t('auth.cannot_switch_source_title'), t('auth.cannot_switch_source_body'));
+      return;
+    }
+    if (!serverUrlWillChange(settings.serverUrl, trimmed)) return;
+    Alert.alert(t('settings.server_change_title'), t('settings.server_change_body'), [
+      { text: t('common.cancel'), style: 'cancel' },
+      {
+        text: t('settings.server_change_confirm'),
+        style: 'destructive',
+        onPress: () => {
+          void commitServerUrlChange(trimmed);
+        },
+      },
+    ]);
+  };
+
+  const commitRuntimeConfig = async (
+    cfg: RuntimeConfig,
+    next: { dataSource: 'mock' | 'tradingweb'; serverUrl: string; storeId: string | null },
+  ) => {
+    setSavingServer(true);
+    try {
+      const { reauthenticated } = await applyRuntimeConfigWithReauth(cfg);
+      setImportSheetVisible(false);
+      setTaxText(((cfg.taxRateBps ?? settings.taxRateBps) / 100).toString());
+      const appliedServerUrl = cfg.serverUrl ?? settings.serverUrl;
+      setServerUrlDraft(appliedServerUrl);
+      Alert.alert(
+        t('settings.deploy_applied'),
+        describeConfig({
+          ...next,
+          currency: cfg.currency ?? settings.currency,
+          taxRateBps: cfg.taxRateBps ?? settings.taxRateBps,
+        }) + (isInsecureServerUrl(appliedServerUrl) ? `\n\n${t('settings.deploy_http_warning')}` : ''),
+      );
+      if (reauthenticated) {
+        auditLog('settings_change', `导入部署配置变更服务器为 ${appliedServerUrl}`, staffName ?? '-');
+        router.replace('/login');
+      }
+    } catch (error) {
+      Alert.alert(t('settings.server_change_failed_title'), errorMessage(error));
+    } finally {
+      setSavingServer(false);
+    }
+  };
 
   const testConnection = async () => {
     setPinging(true);
@@ -180,6 +271,7 @@ export default function Settings() {
           })}
           value={activeDataSource}
           onChange={(v) => {
+            if (v === activeDataSource) return;
             const allowed = canSwitchSource(
               { dataSource: activeDataSource, serverUrl: settings.serverUrl, storeId: settings.storeId },
               { dataSource: v, serverUrl: settings.serverUrl, storeId: v === 'tradingweb' ? settings.storeId : null },
@@ -190,18 +282,46 @@ export default function Settings() {
               Alert.alert(t('auth.cannot_switch_source_title'), t('auth.cannot_switch_source_body'));
               return;
             }
-            settings.set({ dataSource: v });
+            Alert.alert(t('settings.server_change_title'), t('settings.server_change_body'), [
+              { text: t('common.cancel'), style: 'cancel' },
+              {
+                text: t('settings.server_change_confirm'),
+                style: 'destructive',
+                onPress: () => {
+                  void (async () => {
+                    try {
+                      await requireAccountReauthentication();
+                      settings.set({ dataSource: v });
+                      router.replace('/login');
+                    } catch (error) {
+                      Alert.alert(t('settings.server_change_failed_title'), errorMessage(error));
+                    }
+                  })();
+                },
+              },
+            ]);
           }}
         />
         {activeDataSource === 'tradingweb' && (
-          <Field
-            label={t('auth.server_url')}
-            value={settings.serverUrl}
-            onChangeText={(t) => settings.set({ serverUrl: t.trim() })}
-            editable={businessStateCount === 0 && financialStateCount === 0}
-            placeholder="https://your-tradingweb.com"
-            keyboardType="url"
-          />
+          <>
+            <Field
+              label={t('auth.server_url')}
+              value={serverUrlDraft}
+              onChangeText={setServerUrlDraft}
+              editable={businessStateCount === 0 && financialStateCount === 0}
+              placeholder="https://your-tradingweb.com"
+              keyboardType="url"
+            />
+            {serverUrlDirty && (
+              <Btn
+                title={t('settings.save_server_url')}
+                loading={savingServer}
+                disabled={businessStateCount > 0 || financialStateCount > 0}
+                onPress={requestSaveServerUrl}
+                style={{ marginBottom: 8 }}
+              />
+            )}
+          </>
         )}
         <Btn title={t('settings.test_connection')} kind="outline" loading={pinging} onPress={testConnection} />
         <Btn
@@ -258,18 +378,20 @@ export default function Settings() {
                 Alert.alert(t('auth.cannot_switch_source_title'), t('auth.cannot_switch_source_body'));
                 return;
               }
-              applyRuntimeConfig(settings, cfg);
-              setImportSheetVisible(false);
-              setTaxText(((cfg.taxRateBps ?? settings.taxRateBps) / 100).toString());
-              const appliedServerUrl = cfg.serverUrl ?? settings.serverUrl;
-              Alert.alert(
-                t('settings.deploy_applied'),
-                describeConfig({
-                  ...next,
-                  currency: cfg.currency ?? settings.currency,
-                  taxRateBps: cfg.taxRateBps ?? settings.taxRateBps,
-                }) + (isInsecureServerUrl(appliedServerUrl) ? `\n\n${t('settings.deploy_http_warning')}` : ''),
-              );
+              if (serverUrlWillChange(settings.serverUrl, cfg.serverUrl)) {
+                Alert.alert(t('settings.server_change_title'), t('settings.server_change_body'), [
+                  { text: t('common.cancel'), style: 'cancel' },
+                  {
+                    text: t('settings.server_change_confirm'),
+                    style: 'destructive',
+                    onPress: () => {
+                      void commitRuntimeConfig(cfg, next);
+                    },
+                  },
+                ]);
+                return;
+              }
+              void commitRuntimeConfig(cfg, next);
             }}
           />
         </View>

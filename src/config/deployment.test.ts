@@ -1,5 +1,15 @@
-import { describe, expect, it } from 'vitest';
-import { parseRuntimeConfig, describeConfig, getBuildConfig } from './deployment';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  applyRuntimeConfig,
+  DEFAULT_BUILD_CONFIG,
+  describeConfig,
+  getBuildConfig,
+  parseRuntimeConfig,
+} from './deployment';
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+});
 
 describe('parseRuntimeConfig', () => {
   it('解析 JSON 配置', () => {
@@ -103,12 +113,55 @@ describe('describeConfig', () => {
 });
 
 describe('getBuildConfig', () => {
-  it('返回内置默认值', () => {
+  it('返回内置默认值且不硬编码生产域名', () => {
     const cfg = getBuildConfig();
     expect(cfg).toHaveProperty('dataSource');
-    expect(cfg).toHaveProperty('serverUrl');
+    expect(cfg.serverUrl).toBe('');
+    expect(DEFAULT_BUILD_CONFIG.serverUrl).toBe('');
     expect(cfg).toHaveProperty('storeId');
     expect(cfg).toHaveProperty('currency');
     expect(cfg).toHaveProperty('taxRateBps');
+  });
+
+  it('supports injecting default serverUrl via env build variables', () => {
+    vi.stubEnv('POS_DEFAULT_SERVER_URL', 'https://pos.example.test');
+    expect(getBuildConfig().serverUrl).toBe('https://pos.example.test');
+  });
+});
+
+describe('applyRuntimeConfig serverUrl guard', () => {
+  it('refuses changing serverUrl without explicit sign-out authorization', () => {
+    const set = vi.fn();
+    const settings = {
+      set,
+      dataSource: 'tradingweb' as const,
+      serverUrl: 'https://one.example.test',
+      storeId: 'store-1',
+      currency: 'USD',
+      taxRateBps: 0,
+      store: { name: 'A', address: '', footer: '' },
+    };
+
+    expect(() => applyRuntimeConfig(settings, { serverUrl: 'https://two.example.test' })).toThrow(
+      /sign-out|revocation/i,
+    );
+    expect(set).not.toHaveBeenCalled();
+
+    // Non-serverUrl changes remain allowed without re-auth
+    applyRuntimeConfig(settings, { serverUrl: 'https://one.example.test/', currency: 'EUR' });
+    expect(set).toHaveBeenCalledWith(expect.objectContaining({ currency: 'EUR' }));
+
+    // Changing serverUrl succeeds only when explicitly authorized and clears stale storeId/pricingVersion
+    set.mockClear();
+    applyRuntimeConfig(
+      settings,
+      { serverUrl: 'https://two.example.test' },
+      { allowServerUrlChange: true },
+    );
+    expect(set).toHaveBeenCalledWith(expect.objectContaining({
+      serverUrl: 'https://two.example.test',
+      storeId: null,
+      pricingVersion: null,
+    }));
   });
 });

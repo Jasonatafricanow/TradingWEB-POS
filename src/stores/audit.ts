@@ -4,6 +4,7 @@ import { createJSONStorage, persist } from 'zustand/middleware';
 
 import { getCurrentPosSourceScope } from '@/api';
 import type { PosAuditUploadRecord, PosDataSource, PosSourceScope } from '@/api/types';
+import { translate } from '@/i18n/core/catalog';
 import { normalizePosSourceScope, samePosSourceScope } from '@/services/sourceIdentity';
 import { AUDIT_GENESIS, chainEntry, entryHash, verifyChain } from '@/utils/auditchain';
 import type { ChainedEntry } from '@/utils/auditchain';
@@ -22,6 +23,7 @@ export type AuditAction =
   | 'shift_open'
   | 'shift_close'
   | 'cash_move'
+  | 'cash_drawer_open'
   | 'pending_delete'
   | 'po_create'
   | 'po_receive'
@@ -34,6 +36,7 @@ export const AUDIT_META: Record<AuditAction, { label: string; group: 'money' | '
   exchange: { label: '换货', group: 'money' },
   no_shift_sale: { label: '未开班收款', group: 'money' },
   cash_move: { label: '现金进出', group: 'money' },
+  cash_drawer_open: { label: translate('zh', 'audit.action.cash_drawer_open'), group: 'money' },
   pending_delete: { label: '删除待同步单', group: 'money' },
   stock_adjust: { label: '库存调整', group: 'stock' },
   po_create: { label: '新建采购单', group: 'stock' },

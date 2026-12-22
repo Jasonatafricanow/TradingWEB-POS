@@ -182,6 +182,8 @@ export default function Shift() {
           onPress={async () => {
             try {
               await PrinterManager.openDrawer();
+              auditLog('cash_drawer_open', '交接班页手动打开钱箱', staff?.name ?? '-');
+              uploadAuditInBackground();
             } catch (error) {
               Alert.alert('无法打开钱箱', errorMessage(error));
             }

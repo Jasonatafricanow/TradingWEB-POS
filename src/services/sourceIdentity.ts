@@ -8,6 +8,56 @@ export function normalizedServerUrl(value: string): string {
   return value.trim().replace(/\/+$/, '').toLowerCase();
 }
 
+/**
+ * 规范化服务器 origin（scheme + host + 非默认端口），用于把认证凭据绑定到签发源。
+ * 仅接受 http:// 或 https://；非法或空值返回 null（fail-closed）。
+ */
+export function normalizedServerOrigin(value: string | null | undefined): string | null {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  if (!trimmed) return null;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return null;
+    return parsed.origin.toLowerCase();
+  } catch {
+    return null;
+  }
+}
+
+export interface PendingOrderSourceScopeInput {
+  serverUrl?: string | null;
+  storeId?: string | null;
+  pricingVersion?: string | null;
+}
+
+export interface NormalizedPendingOrderSourceScope {
+  readonly serverUrl: string;
+  readonly storeId: string;
+  readonly pricingVersion: string;
+}
+
+export function normalizePendingOrderSourceScope(
+  input: PendingOrderSourceScopeInput | null | undefined,
+): NormalizedPendingOrderSourceScope | null {
+  if (!input) return null;
+  const serverUrl = normalizedServerUrl(input.serverUrl ?? '');
+  const storeId = input.storeId?.trim() ?? '';
+  const pricingVersion = input.pricingVersion?.trim() ?? '';
+  if (!/^https?:\/\//.test(serverUrl) || !storeId || !pricingVersion) return null;
+  return Object.freeze({ serverUrl, storeId, pricingVersion });
+}
+
+export function samePendingOrderSourceScope(
+  left: NormalizedPendingOrderSourceScope | null | undefined,
+  right: NormalizedPendingOrderSourceScope | null | undefined,
+): boolean {
+  return !!left && !!right
+    && left.serverUrl === right.serverUrl
+    && left.storeId === right.storeId
+    && left.pricingVersion === right.pricingVersion;
+}
+
 export interface PosSourceScopeInput {
   serverUrl: string;
   storeId?: string | null;
