@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 410" width="960" height="410" role="img" aria-label="Naive POS checkout failures versus TradingWEB-POS offline-first client_ref idempotency and compensation">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0B1120"/>
+      <stop offset="100%" stop-color="#111A2E"/>
+    </linearGradient>
+    <linearGradient id="goodBorder" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#FB7185"/>
+      <stop offset="100%" stop-color="#34D399"/>
+    </linearGradient>
+  </defs>
+
+  <rect width="960" height="410" rx="16" fill="url(#bg)"/>
+  <rect x="0.75" y="0.75" width="958.5" height="408.5" rx="15.25" fill="none" stroke="#334155" stroke-width="1.5"/>
+
+  <text x="36" y="42" fill="#F8FAFC" font-family="ui-sans-serif, -apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="18" font-weight="700">An Offline Sale Is a Fact, Not a Request — TradingWEB POS Sync Contract</text>
+  <text x="36" y="65" fill="#94A3B8" font-family="ui-sans-serif, -apple-system, Segoe UI, Helvetica, Arial, sans-serif" font-size="13">Keep ringing up customers when Wi-Fi drops, without losing sales or creating duplicate orders on retry.</text>
+
+  <!-- Left panel -->
+  <rect x="36" y="88" width="428" height="292" rx="12" fill="#171923" stroke="#7F1D1D" stroke-width="1.5"/>
+  <rect x="52" y="104" width="184" height="24" rx="12" fill="#450A0A"/>
+  <text x="144" y="120" text-anchor="middle" fill="#FCA5A5" font-family="ui-sans-serif, -apple-system, Segoe UI, sans-serif" font-size="11.5" font-weight="700">NAIVE ONLINE-ONLY POS</text>
+
+  <rect x="54" y="142" width="166" height="50" rx="8" fill="#1E293B"/>
+  <text x="137" y="163" text-anchor="middle" fill="#CBD5E1" font-family="ui-monospace, Consolas, monospace" font-size="11">Cashier takes cash</text>
+  <text x="137" y="180" text-anchor="middle" fill="#F87171" font-family="ui-monospace, Consolas, monospace" font-size="10.5">network drops / retries</text>
+
+  <line x1="220" y1="167" x2="254" y2="167" stroke="#EF4444" stroke-width="2"/>
+  <polygon points="254,162 264,167 254,172" fill="#EF4444"/>
+
+  <rect x="266" y="142" width="180" height="50" rx="8" fill="#2A1215" stroke="#991B1B" stroke-width="1"/>
+  <text x="356" y="163" text-anchor="middle" fill="#FECACA" font-family="ui-monospace, Consolas, monospace" font-size="11" font-weight="700">2× Order or Rollback</text>
+  <text x="356" y="180" text-anchor="middle" fill="#FCA5A5" font-family="ui-monospace, Consolas, monospace" font-size="10.5">books &amp; stock diverge</text>
+
+  <rect x="54" y="208" width="392" height="46" rx="8" fill="#1F1216" stroke="#7F1D1D" stroke-width="1"/>
+  <text x="68" y="227" fill="#FCA5A5" font-family="ui-sans-serif, -apple-system, Segoe UI, sans-serif" font-size="12" font-weight="700">✗ Retries double-charge or double-deduct</text>
+  <text x="68" y="244" fill="#CBD5E1" font-family="ui-sans-serif, -apple-system, Segoe UI, sans-serif" font-size="11.5">Timeout + retry creates two server orders for one checkout.</text>
+
+  <rect x="54" y="263" width="392" height="46" rx="8" fill="#1F1216" stroke="#7F1D1D" stroke-width="1"/>
+  <text x="68" y="282" fill="#FCA5A5" font-family="ui-sans-serif, -apple-system, Segoe UI, sans-serif" font-size="12" font-weight="700">✗ Oversold replay drops real revenue</text>
+  <text x="68" y="299" fill="#CBD5E1" font-family="ui-sans-serif, -apple-system, Segoe UI, sans-serif" font-size="11.5">Rolling back a completed offline sale erases paid transactions.</text>
+
+  <rect x="54" y="318" width="392" height="46" rx="8" fill="#1F1216" stroke="#7F1D1D" stroke-width="1"/>
+  <text x="68" y="337" fill="#FCA5A5" font-family="ui-sans-serif, -apple-system, Segoe UI, sans-serif" font-size="12" font-weight="700">✗ Hardware code tangled in checkout UI</text>
+  <text x="68" y="354" fill="#CBD5E1" font-family="ui-sans-serif, -apple-system, Segoe UI, sans-serif" font-size="11.5">BLE/TCP printers &amp; barcode scanners hard-coupled to screens.</text>
+
+  <!-- Right panel -->
+  <rect x="496" y="88" width="428" height="292" rx="12" fill="#0F172A" stroke="url(#goodBorder)" stroke-width="1.5"/>
+  <rect x="512" y="104" width="272" height="24" rx="12" fill="#2A171C"/>
+  <text x="648" y="120" text-anchor="middle" fill="#FDA4AF" font-family="ui-sans-serif, -apple-system, Segoe UI, sans-serif" font-size="11.5" font-weight="700">TRADINGWEB-POS (IDEMPOTENT REPLAY)</text>
+
+  <rect x="514" y="142" width="184" height="50" rx="8" fill="#1D1827" stroke="#FB7185" stroke-width="1"/>
+  <text x="606" y="163" text-anchor="middle" fill="#FFF1F2" font-family="ui-monospace, Consolas, monospace" font-size="11" font-weight="700">Pending Queue</text>
+  <text x="606" y="180" text-anchor="middle" fill="#FDA4AF" font-family="ui-monospace, Consolas, monospace" font-size="10.5">client_ref + offline_replay</text>
+
+  <line x1="700" y1="167" x2="732" y2="167" stroke="#34D399" stroke-width="2"/>
+  <polygon points="730,162 740,167 730,172" fill="#34D399"/>
+
+  <rect x="742" y="142" width="164" height="50" rx="8" fill="#092420" stroke="#10B981" stroke-width="1"/>
+  <text x="824" y="163" text-anchor="middle" fill="#ECFDF5" font-family="ui-monospace, Consolas, monospace" font-size="11" font-weight="700">Server Authority</text>
+  <text x="824" y="180" text-anchor="middle" fill="#6EE7B7" font-family="ui-monospace, Consolas, monospace" font-size="10.5">books + shortfall task</text>
+
+  <rect x="514" y="208" width="392" height="46" rx="8" fill="#092420" stroke="#059669" stroke-width="1"/>
+  <text x="528" y="227" fill="#6EE7B7" font-family="ui-sans-serif, -apple-system, Segoe UI, sans-serif" font-size="12" font-weight="700">✓ Exact-once sync via client_ref key</text>
+  <text x="528" y="244" fill="#CBD5E1" font-family="ui-sans-serif, -apple-system, Segoe UI, sans-serif" font-size="11.5">Retries resolve to the same sale; refused orders stay tracked.</text>
+
+  <rect x="514" y="263" width="392" height="46" rx="8" fill="#231620" stroke="#E11D48" stroke-width="1"/>
+  <text x="528" y="282" fill="#FDA4AF" font-family="ui-sans-serif, -apple-system, Segoe UI, sans-serif" font-size="12" font-weight="700">✓ Compensate, never erase completed sales</text>
+  <text x="528" y="299" fill="#CBD5E1" font-family="ui-sans-serif, -apple-system, Segoe UI, sans-serif" font-size="11.5">Store row goes negative + opens inventory_shortfall task (ADR-0001).</text>
+
+  <rect x="514" y="318" width="392" height="46" rx="8" fill="#0D2238" stroke="#0284C7" stroke-width="1"/>
+  <text x="528" y="337" fill="#7DD3FC" font-family="ui-sans-serif, -apple-system, Segoe UI, sans-serif" font-size="12" font-weight="700">✓ Pluggable hardware &amp; tuned mobile build</text>
+  <text x="528" y="354" fill="#CBD5E1" font-family="ui-sans-serif, -apple-system, Segoe UI, sans-serif" font-size="11.5">Camera/HID/BLE/TCP adapters · 274.5 ms first frame · APK -59.3%.</text>
+</svg>
