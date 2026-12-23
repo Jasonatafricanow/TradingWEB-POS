@@ -22,8 +22,9 @@ class ScannerHubImpl {
     this.listeners.forEach((l) => {
       try {
         l(e);
-      } catch {
-        // 监听器异常不影响其他消费者
+      } catch (err) {
+        // Isolate individual scanner subscriber errors without hiding them from diagnostics.
+        console.warn('[scanner] listener error:', String(err));
       }
     });
   }

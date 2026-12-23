@@ -369,8 +369,9 @@ export default function Checkout() {
     try {
       const text = docToPlainText(buildOrderReceipt(order, receiptCtx()), settings.printer.widthCols);
       await Share.share({ message: text });
-    } catch {
-      // 用户取消分享等情况，静默
+    } catch (err) {
+      // System share dismissal or OS share unavailability must not block checkout completion.
+      console.warn('[checkout] receipt share skipped:', errorMessage(err));
     }
   };
 
@@ -419,7 +420,7 @@ export default function Checkout() {
         <Btn title="继续收银" kind="success" size="lg" onPress={() => router.back()} />
         <Sheet visible={previewText !== null} onClose={() => setPreviewText(null)} title="小票预览">
           <ScrollView style={{ maxHeight: 460, backgroundColor: '#fff', borderRadius: 8, padding: 12 }}>
-            <Text style={{ fontFamily: 'monospace' as any, fontSize: 12, color: '#000' }}>{previewText}</Text>
+            <Text style={{ fontFamily: 'monospace', fontSize: 12, color: '#000' }}>{previewText}</Text>
           </ScrollView>
         </Sheet>
       </View>

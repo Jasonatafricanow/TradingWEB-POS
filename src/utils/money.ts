@@ -66,7 +66,7 @@ export interface TotalsLineInput {
   discount?: LineDiscount | null;
 }
 
-export interface Totals {
+interface Totals {
   /** 商品原价合计（行折扣前） */
   subtotalCents: number;
   /** 行级折扣合计 */

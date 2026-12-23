@@ -3,102 +3,14 @@
   "knipVersion": "5.88.1",
   "unusedFiles": 0,
   "issues": {
-    "src/api/adapters/mock.ts": {
-      "exports": 1
-    },
     "src/api/adapters/tradingweb.ts": {
-      "exports": 2
-    },
-    "src/api/client.ts": {
-      "exports": 1,
-      "types": 3
+      "exports": 1
     },
     "src/api/contracts/pos.ts": {
       "types": 1
     },
-    "src/api/index.ts": {
-      "exports": 2
-    },
-    "src/components/ManagerPinGate.tsx": {
-      "types": 1
-    },
-    "src/config/branding.ts": {
-      "types": 1
-    },
-    "src/config/deployment.ts": {
-      "exports": 1,
-      "types": 1
-    },
-    "src/hardware/printer/escpos/charset.ts": {
-      "exports": 4
-    },
-    "src/hardware/printer/transports/index.ts": {
-      "exports": 1,
-      "types": 1
-    },
     "src/i18n/core/api-errors.ts": {
       "types": 2
-    },
-    "src/i18n/index.ts": {
-      "exports": 13,
-      "types": 5
-    },
-    "src/performance/recorder.ts": {
-      "types": 3
-    },
-    "src/services/appLifecycleCoordinator.ts": {
-      "types": 1
-    },
-    "src/services/operatorSession.ts": {
-      "types": 1
-    },
-    "src/services/posInventoryRequests.ts": {
-      "types": 1
-    },
-    "src/services/posRequests.ts": {
-      "types": 2
-    },
-    "src/services/sourceIdentity.ts": {
-      "types": 4
-    },
-    "src/services/sync.ts": {
-      "exports": 1,
-      "types": 4
-    },
-    "src/services/telemetry.ts": {
-      "types": 1
-    },
-    "src/stores/audit.ts": {
-      "types": 5
-    },
-    "src/stores/auth.ts": {
-      "exports": 1
-    },
-    "src/stores/cart.ts": {
-      "exports": 1,
-      "types": 1
-    },
-    "src/stores/settings.ts": {
-      "exports": 2,
-      "types": 3
-    },
-    "src/stores/shift.ts": {
-      "types": 1
-    },
-    "src/utils/hash.ts": {
-      "exports": 3
-    },
-    "src/utils/lockout.ts": {
-      "types": 1
-    },
-    "src/utils/money.ts": {
-      "types": 1
-    },
-    "src/utils/report.ts": {
-      "types": 4
-    },
-    "src/utils/restock.ts": {
-      "types": 1
     }
   }
 }

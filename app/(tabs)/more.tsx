@@ -14,7 +14,7 @@ import { lockOperator } from '@/services/operatorSession';
 import { colors, font } from '@/theme';
 import { formatMoney, useI18n } from '@/i18n';
 
-function Row({ icon, title, sub, onPress, danger }: { icon: any; title: string; sub?: string; onPress: () => void; danger?: boolean }) {
+function Row({ icon, title, sub, onPress, danger }: { icon: React.ComponentProps<typeof Ionicons>['name']; title: string; sub?: string; onPress: () => void; danger?: boolean }) {
   return (
     <Pressable onPress={onPress} style={({ pressed }) => ({
       flexDirection: 'row', alignItems: 'center', gap: 12,

@@ -55,7 +55,7 @@ export interface ExchangeContext {
   refunded?: boolean;
 }
 
-export interface CartState {
+interface CartState {
   lines: CartLine[];
   discount: CartDiscount | null;
   note: string;
@@ -102,7 +102,7 @@ function migrateVariantId(value: unknown): string | null {
   return legacyMockId(value, 'mock-variant');
 }
 
-export const MAX_CART_QUANTITY = 9999;
+const MAX_CART_QUANTITY = 9999;
 
 function migrateCartLine(value: unknown): CartLine | null {
   if (!value || typeof value !== 'object') return null;

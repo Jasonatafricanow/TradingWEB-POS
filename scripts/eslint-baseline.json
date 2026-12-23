@@ -6,19 +6,6 @@
     "@typescript-eslint/no-explicit-any"
   ],
   "files": {
-    "app/(tabs)/more.tsx": {
-      "@typescript-eslint/no-explicit-any": 1
-    },
-    "app/checkout.tsx": {
-      "@typescript-eslint/no-explicit-any": 1
-    },
-    "app/order/[id].tsx": {
-      "@typescript-eslint/no-explicit-any": 1
-    },
-    "app/settings/hardware.tsx": {
-      "@typescript-eslint/no-explicit-any": 2,
-      "no-empty": 2
-    },
     "src/api/adapters/__tests__/tradingweb.task11.test.ts": {
       "@typescript-eslint/no-explicit-any": 5
     },
@@ -26,17 +13,10 @@
       "@typescript-eslint/no-explicit-any": 1
     },
     "src/api/adapters/tradingweb.ts": {
-      "@typescript-eslint/no-explicit-any": 5
-    },
-    "src/components/HidScannerListener.tsx": {
-      "@typescript-eslint/no-explicit-any": 2
+      "@typescript-eslint/no-explicit-any": 1
     },
     "src/hardware/__tests__/receipt.test.ts": {
       "@typescript-eslint/no-explicit-any": 37
-    },
-    "src/hardware/printer/transports/index.ts": {
-      "@typescript-eslint/no-explicit-any": 7,
-      "no-empty": 4
     },
     "src/services/__tests__/posInventoryRequests.test.ts": {
       "@typescript-eslint/no-explicit-any": 1
@@ -46,9 +26,6 @@
     },
     "src/stores/__tests__/shift.test.ts": {
       "@typescript-eslint/no-explicit-any": 11
-    },
-    "src/stores/settings.ts": {
-      "@typescript-eslint/no-explicit-any": 1
     },
     "src/test/__tests__/autoSync.native.test.tsx": {
       "@typescript-eslint/no-explicit-any": 2

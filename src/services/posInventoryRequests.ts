@@ -2,7 +2,7 @@ import type { CreatePurchaseOrderInput, InventoryTransferInput, StockAdjustInput
 import { hashPosApprovalRequest } from './posRequests';
 import { centsToDecimalString } from '@/utils/money';
 
-export interface PosInventoryAdjustmentWireRequest extends Record<string, unknown> {
+interface PosInventoryAdjustmentWireRequest extends Record<string, unknown> {
   idempotency_key: string;
   store_id: string;
   product_id: string;

@@ -76,8 +76,8 @@ class PrinterManagerImpl {
       const cfg = useSettings.getState().printer;
       if (!cfg.openDrawerOnCash || cfg.driver === 'system') return;
       await this.openDrawer();
-    } catch {
-      // 忽略
+    } catch (err) {
+      console.warn('[printer] silent drawer open failed:', String(err));
     }
   }
 

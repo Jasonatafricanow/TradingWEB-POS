@@ -11,7 +11,7 @@ import type { ChainedEntry } from '@/utils/auditchain';
 import { sha256Hex } from '@/utils/hash';
 import { createLocalUuid, isRfc4122Uuid, stableUuidFromSeed } from '@/utils/uuid';
 
-export type AuditAction =
+type AuditAction =
   | 'discount_cart'
   | 'discount_line'
   | 'refund'
@@ -48,7 +48,7 @@ export const AUDIT_META: Record<AuditAction, { label: string; group: 'money' | '
   log_cleared: { label: '日志清空', group: 'system' },
 };
 
-export interface AuditEntry {
+interface AuditEntry {
   id: string;
   at: number;
   action: AuditAction;
@@ -60,18 +60,18 @@ export interface AuditEntry {
   hash: string;
 }
 
-export interface AuditUploadStatus {
+interface AuditUploadStatus {
   status: 'uploaded' | 'ineligible';
   uploadedAt?: number;
   reason?: string;
 }
 
-export interface AuditUploadState {
+interface AuditUploadState {
   status: 'idle' | 'uploading' | 'synced' | 'error' | 'conflict';
   lastError: string | null;
 }
 
-export interface AuditState {
+interface AuditState {
   entries: AuditEntry[];
   uploadStatuses: Record<string, AuditUploadStatus>;
   uploadState: AuditUploadState;

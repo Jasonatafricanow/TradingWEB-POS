@@ -231,7 +231,7 @@ export async function lockOperator(): Promise<void> {
   }
 }
 
-export interface ReauthenticationCleanupResult {
+interface ReauthenticationCleanupResult {
   cleanupError: unknown | null;
 }
 

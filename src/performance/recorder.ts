@@ -1,13 +1,13 @@
-export type PerformanceEventName =
+type PerformanceEventName =
   | 'app_start'
   | 'security_ready'
   | 'shell_mounted'
   | 'route_operational'
   | 'register_data_ready';
 
-export type PerformanceMeasureName = 'cold_start' | 'route_ready' | 'register_ready';
+type PerformanceMeasureName = 'cold_start' | 'route_ready' | 'register_ready';
 
-export type PerformanceSample =
+type PerformanceSample =
   | { kind: 'mark'; name: PerformanceEventName; atMs: number }
   | { kind: 'measure'; name: PerformanceMeasureName; durationMs: number };
 

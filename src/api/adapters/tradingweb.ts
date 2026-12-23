@@ -18,7 +18,6 @@ import {
   buildPosCheckoutRequest,
   buildPosExchangeRequest,
   buildPosRefundRequest,
-  hashPosApprovalRequest,
 } from '@/services/posRequests';
 import {
   buildPosInventoryAdjustmentRequest,
@@ -54,13 +53,13 @@ type Raw = Record<string, any>;
 const PRODUCT_CACHE_KEY = 'twpos.products.cache.v2';
 
 /** 兼容 {data: ...} 包装与直接返回两种风格 */
-function unwrap(r: any): any {
-  if (r && typeof r === 'object' && !Array.isArray(r) && 'data' in r) return (r as Raw).data;
-  return r;
+function unwrap<T = Raw>(r: unknown): T {
+  if (r && typeof r === 'object' && !Array.isArray(r) && 'data' in r) return (r as Raw).data as T;
+  return r as T;
 }
 
-function asArray(r: any): Raw[] {
-  const u = unwrap(r);
+function asArray(r: unknown): Raw[] {
+  const u = unwrap<Raw | Raw[] | null>(r);
   if (Array.isArray(u)) return u;
   if (u && Array.isArray(u.items)) return u.items;
   if (u && Array.isArray(u.list)) return u.list;
@@ -236,8 +235,9 @@ export class TradingWebDataSource implements PosDataSource {
   private async saveCache(list: Product[]): Promise<void> {
     try {
       await AsyncStorage.setItem(PRODUCT_CACHE_KEY, JSON.stringify(list));
-    } catch {
-      // 缓存失败不影响主流程
+    } catch (err) {
+      // Cache persistence is best-effort and must not fail product loading.
+      console.warn('[tradingweb] product cache write failed:', String(err));
     }
   }
 
@@ -523,7 +523,7 @@ export class TradingWebDataSource implements PosDataSource {
   }
 
   async login(email: string, password: string) {
-    const r: any = await this.http.post('/api/auth/login', { email, password });
+    const r = await this.http.post<Raw>('/api/auth/login', { email, password });
     const u = unwrap(r) ?? {};
     const token: string | undefined = r?.token ?? u?.token;
     const user: Raw = r?.user ?? u?.user ?? u;
@@ -1160,4 +1160,4 @@ export class TradingWebDataSource implements PosDataSource {
   }
 }
 
-export { hashPosApprovalRequest, variantLabel };
+export { hashPosApprovalRequest } from '@/services/posRequests';

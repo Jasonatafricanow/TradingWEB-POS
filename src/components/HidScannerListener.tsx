@@ -31,8 +31,9 @@ export function HidScannerListener({ enabled }: { enabled: boolean }) {
     const timer = setInterval(() => {
       if (!focusedScreen.current) return;
       // 已有其他输入框在使用键盘时让位
-      const current = (TextInput as any).State?.currentlyFocusedInput?.();
-      const isOurs = ref.current && current && current === (ref.current as any);
+      const textInputState = (TextInput as unknown as { State?: { currentlyFocusedInput?: () => unknown } }).State;
+      const current = textInputState?.currentlyFocusedInput?.();
+      const isOurs = ref.current !== null && current === (ref.current as unknown);
       if (current && !isOurs) return;
       if (!ref.current?.isFocused()) ref.current?.focus();
     }, 1200);

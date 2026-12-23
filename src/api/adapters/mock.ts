@@ -1,7 +1,6 @@
 // 演示数据源：内置中文示例商品/客户，开箱即可完整跑通收银 → 结账 → 小票 → 退款流程。
 // 也可作为离线兜底。数据仅存于内存。
 
-import { variantLabel } from '../types';
 import { ApiError } from '../client';
 import type {
   CreateOrderInput, CreatePurchaseOrderInput, Customer, LocationStock, Order, PingResult,
@@ -748,5 +747,3 @@ export class MockDataSource implements PosDataSource {
     return po;
   }
 }
-
-export { variantLabel };

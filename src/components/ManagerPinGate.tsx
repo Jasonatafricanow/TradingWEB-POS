@@ -16,7 +16,7 @@ import {
   useI18n,
 } from '@/i18n';
 
-export interface ManagerApproval {
+interface ManagerApproval {
   managerName: string;
   token: string | null;
 }

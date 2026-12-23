@@ -324,8 +324,8 @@ export default function OrderDetail() {
             onPress={async () => {
               try {
                 await Share.share({ message: docToPlainText(buildOrderReceipt(order, ctx), settings.printer.widthCols) });
-              } catch {
-                // 用户取消分享，静默
+              } catch (err) {
+                console.warn('[order] receipt share skipped:', errorMessage(err));
               }
             }}
           />
@@ -348,7 +348,7 @@ export default function OrderDetail() {
 
       <Sheet visible={previewText !== null} onClose={() => setPreviewText(null)} title="小票预览">
         <ScrollView style={{ maxHeight: 460, backgroundColor: '#fff', borderRadius: 8, padding: 12 }}>
-          <Text style={{ fontFamily: 'monospace' as any, fontSize: 12, color: '#000' }}>{previewText}</Text>
+          <Text style={{ fontFamily: 'monospace', fontSize: 12, color: '#000' }}>{previewText}</Text>
         </ScrollView>
       </Sheet>
 

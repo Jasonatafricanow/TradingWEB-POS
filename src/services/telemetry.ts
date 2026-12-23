@@ -10,7 +10,7 @@ const MAX_RECORDS = 200;
 let serialization = Promise.resolve();
 interface QueuedTelemetry { record: PosTelemetryRecord; scope: PosSourceScope | null }
 
-export type PosTelemetryEvent =
+type PosTelemetryEvent =
   | { type: 'sync_failed'; code: string; pendingCount: number }
   | { type: 'print_failed'; driver: string; message: string }
   | { type: 'scanner_failed'; source: string; message: string }

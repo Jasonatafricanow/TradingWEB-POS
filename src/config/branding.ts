@@ -11,7 +11,7 @@ import type { ImageSourcePropType } from 'react-native';
  *
  * 未配置 logo 时显示默认图标；未配置 tagline 时用 i18n 的 auth.subtitle。
  */
-export interface BrandConfig {
+interface BrandConfig {
   /** 显示名称，如 "TradingWEB POS" */
   name: string;
   /** 名称下方的一行标语；不填则使用多语言默认文案 */

@@ -24,7 +24,7 @@ export class ApiError extends Error {
 }
 
 /** TradingWEB ValidationError（HTTP 400），message 可直接展示给收银员 */
-export class ApiValidationError extends ApiError {
+class ApiValidationError extends ApiError {
   constructor(
     message: string,
     body?: unknown,
@@ -37,7 +37,7 @@ export class ApiValidationError extends ApiError {
   }
 }
 
-export interface HttpConfig {
+interface HttpConfig {
   baseUrl: string;
   token: string | null;
   /** 签发 account JWT 的规范化服务器 origin；与当前 baseUrl origin 不一致时拒绝附带 Authorization。 */
@@ -48,13 +48,13 @@ export interface HttpConfig {
   deviceId?: string | null;
 }
 
-export interface HttpOperatorSessionOverride {
+interface HttpOperatorSessionOverride {
   token: string;
   deviceId: string;
   issuerOrigin: string;
 }
 
-export interface HttpRequestOptions {
+interface HttpRequestOptions {
   method?: string;
   body?: unknown;
   timeoutMs?: number;

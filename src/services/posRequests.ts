@@ -4,7 +4,7 @@ import type { CreateOrderInput, ExchangeOrderInput, RefundInput } from '@/api/ty
 import { sha256Hex } from '@/utils/hash';
 import { centsToDecimalString } from '@/utils/money';
 
-export interface PosRefundWireRequest {
+interface PosRefundWireRequest {
   idempotency_key: string;
   store_id: string;
   return_items: { order_item_id: string; quantity: number; restock: boolean }[];
@@ -12,7 +12,7 @@ export interface PosRefundWireRequest {
   approval_token: string | null;
 }
 
-export interface PosExchangeWireRequest {
+interface PosExchangeWireRequest {
   idempotency_key: string;
   store_id: string;
   original_order_id: string;

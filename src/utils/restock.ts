@@ -23,7 +23,7 @@ export interface RestockSuggestion {
   suggestQty: number;
 }
 
-export interface RestockOptions {
+interface RestockOptions {
   /** 可售天数低于该值才建议补货 */
   alertDays?: number;
   /** 补到能卖这么多天 */

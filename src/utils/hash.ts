@@ -11,7 +11,7 @@ const K = [
   0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
 ];
 
-export function utf8Bytes(str: string): number[] {
+function utf8Bytes(str: string): number[] {
   const out: number[] = [];
   for (const ch of str) {
     const c = ch.codePointAt(0)!;
@@ -25,7 +25,7 @@ export function utf8Bytes(str: string): number[] {
 
 const rotr = (x: number, n: number) => (x >>> n) | (x << (32 - n));
 
-export function sha256Bytes(bytes: number[]): string {
+function sha256Bytes(bytes: number[]): string {
   const bitLen = bytes.length * 8;
   bytes.push(0x80);
   while (bytes.length % 64 !== 56) bytes.push(0);
@@ -65,7 +65,7 @@ export function sha256Hex(message: string): string {
   return sha256Bytes(utf8Bytes(message));
 }
 
-export function hexToBytes(hex: string): number[] {
+function hexToBytes(hex: string): number[] {
   const out: number[] = [];
   for (let i = 0; i + 1 < hex.length; i += 2) out.push(parseInt(hex.slice(i, i + 2), 16));
   return out;

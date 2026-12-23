@@ -4,7 +4,7 @@
 import type { Order, PosRangeReport } from '@/api/types';
 import { centsToDecimalString } from './money';
 
-export interface DailyReport {
+interface DailyReport {
   ordersCount: number;
   grossCents: number;      // 销售总额（含已退部分）
   refundedCents: number;
@@ -111,7 +111,7 @@ export function aggregateOrders(orders: Order[], day: Date = new Date()): DailyR
 
 // ---------- 区间报表 ----------
 
-export interface RangeReport extends DailyReport {
+interface RangeReport extends DailyReport {
   startKey: string;   // YYYY-MM-DD（含端点）
   endKey: string;     // YYYY-MM-DD（含端点）
   days: number;       // 覆盖自然日数（含端点，≥1）
@@ -139,7 +139,7 @@ export function lastNDays(orders: Order[], n: number, ref: Date = new Date()): R
 
 // ---------- 趋势 / 时段分布 / 单品明细 ----------
 
-export interface DayPoint {
+interface DayPoint {
   dateKey: string;      // YYYY-MM-DD
   ordersCount: number;
   grossCents: number;
@@ -171,7 +171,7 @@ export function dailySeries(orders: Order[], start: Date, end: Date): DayPoint[]
   return [...buckets.values()];
 }
 
-export interface HourPoint {
+interface HourPoint {
   hour: number;         // 0-23（本地小时）
   ordersCount: number;
   amountCents: number;  // 成交额（totalCents 汇总）

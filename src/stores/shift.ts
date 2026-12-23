@@ -35,7 +35,7 @@ interface PendingShiftClose {
   scope: PosSourceScope | null;
 }
 
-export interface ShiftState {
+interface ShiftState {
   open: boolean;
   openedAt: number | null;
   openedBy: string;

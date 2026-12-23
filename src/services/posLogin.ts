@@ -33,8 +33,9 @@ export async function completeTradingWebUnlock(
   let approvers: Staff[] = [];
   try {
     approvers = await source.fetchApprovers(storeId);
-  } catch {
+  } catch (err) {
     // The clerk session remains usable, but manager-gated actions stay fail-closed.
+    console.warn('[auth] fetchApprovers failed; manager actions remain fail-closed:', String(err));
   }
   useAuth.getState().setStaffList(mergeOperatorAndApprovers(operator, approvers, storeId));
   useAuth.getState().applyOperatorPermissions(operator.id, sessionPermissions ?? []);

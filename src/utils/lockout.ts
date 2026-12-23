@@ -8,7 +8,7 @@ export interface LockInfo {
   lockUntil: number | null;
 }
 
-export interface LockPolicy {
+interface LockPolicy {
   maxAttempts: number;
   lockoutMs: number;
 }

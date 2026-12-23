@@ -77,9 +77,7 @@ export function getDataSourceByKind(kind: 'mock' | 'tradingweb'): PosDataSource 
 export * from './types';
 export {
   ApiError,
-  ApiValidationError,
   errorMessage,
   isMissingEndpoint,
-  isRetryableApiError,
   localizedErrorMessage,
 } from './client';

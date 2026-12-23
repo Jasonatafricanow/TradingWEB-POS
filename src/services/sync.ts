@@ -11,7 +11,7 @@ import {
 } from '@/services/sourceIdentity';
 import { hmacSha256Hex, timingSafeEqualHex } from '@/utils/hash';
 
-export type SyncDecision = 'retry' | 'reauth' | 'block';
+type SyncDecision = 'retry' | 'reauth' | 'block';
 
 /**
  * What to do with a queued offline sale after a failed replay. The sale already happened, so a
@@ -22,7 +22,7 @@ export type SyncDecision = 'retry' | 'reauth' | 'block';
  * - `reconcile`: the server refused the sale itself (e.g. price changed) or the error is unknown →
  *   kept as needs_reconcile, not retried automatically; retry or manager-approved delete by hand.
  */
-export type ReplayDecision = 'retry' | 'wait' | 'reauth' | 'block' | 'reconcile';
+type ReplayDecision = 'retry' | 'wait' | 'reauth' | 'block' | 'reconcile';
 
 export function classifyReplayError(error: ApiError): ReplayDecision {
   if (error.status === 401) return 'reauth';
@@ -32,7 +32,7 @@ export function classifyReplayError(error: ApiError): ReplayDecision {
   return 'reconcile';
 }
 
-export interface PendingAutoSyncEligibility {
+interface PendingAutoSyncEligibility {
   pendingCount: number;
   dataSource: 'mock' | 'tradingweb';
   token: string | null;
@@ -63,7 +63,7 @@ export function shouldQueuePendingOrder(error: unknown): error is ApiError {
   return error instanceof ApiError && classifySyncError(error) === 'retry';
 }
 
-export interface PendingOrderIntegrityFields {
+interface PendingOrderIntegrityFields {
   idempotencyKey: string;
   createdAt: string;
   sourceScope: Readonly<PendingOrderSourceScope>;
@@ -73,7 +73,7 @@ export interface PendingOrderIntegrityFields {
 const HMAC_HASH_RE = /^hmac-([0-9a-f]{64})$/;
 
 /** 规范化待同步单 HMAC 载荷：覆盖幂等键、创建时间、源范围（serverUrl/storeId/pricingVersion）与请求体。 */
-export function buildPendingIntegrityPayload(fields: PendingOrderIntegrityFields): string {
+function buildPendingIntegrityPayload(fields: PendingOrderIntegrityFields): string {
   return JSON.stringify({
     v: 2,
     idempotencyKey: fields.idempotencyKey,

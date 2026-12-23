@@ -20,9 +20,6 @@ export function isManagerOrAdminRole(role: string | null | undefined): role is '
   return role === 'admin' || role === 'manager';
 }
 
-/** 仅供离线 Mock/遗留本地员工使用；TradingWEB 解锁禁止使用该默认值。 */
-export const DEFAULT_PIN = '1234';
-
 const TOKEN_KEY = 'twpos.token.v2';
 const LEGACY_TOKEN_KEY = 'twpos.token';
 const MAX_ATTEMPTS = 5;
@@ -66,8 +63,9 @@ function parseStoredAuthToken(raw: string | null): StoredAuthToken | null {
       if (parsed.issuerOrigin !== null && !issuerOrigin) return null;
       return { token: parsed.token, issuerOrigin };
     }
-  } catch {
+  } catch (err) {
     // Legacy unbound plain-string token — fail closed and require re-authentication.
+    console.warn('[auth] rejected unparseable stored token:', errorMessage(err));
   }
   return null;
 }

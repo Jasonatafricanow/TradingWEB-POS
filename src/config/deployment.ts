@@ -32,7 +32,7 @@ export const DEFAULT_BUILD_CONFIG: BuildConfig = {
   storeFooter: '谢谢惠顾，欢迎再次光临',
 };
 
-export interface BuildConfig {
+interface BuildConfig {
   dataSource: 'mock' | 'tradingweb';
   serverUrl: string;
   storeId: string | null;
@@ -43,7 +43,7 @@ export interface BuildConfig {
   storeFooter: string;
 }
 
-export function isSupportedCurrency(value: unknown): value is Currency {
+function isSupportedCurrency(value: unknown): value is Currency {
   return typeof value === 'string'
     && Object.prototype.hasOwnProperty.call(CURRENCY_SYMBOL, value.toUpperCase());
 }

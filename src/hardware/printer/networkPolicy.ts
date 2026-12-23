@@ -1,7 +1,7 @@
 /** 默认放行的 RAW ESC/POS 打印端口（拒绝 SSH/HTTP/数据库等任意内网探测端口） */
-export const SAFE_PRINTER_PORTS = new Set<number>([9100, 9101, 9102]);
+const SAFE_PRINTER_PORTS = new Set<number>([9100, 9101, 9102]);
 
-export type NetworkPrinterValidationResult =
+type NetworkPrinterValidationResult =
   | { ok: true; host: string; port: number }
   | { ok: false; code: 'INVALID_HOST' | 'INVALID_PORT'; reason: string };
 

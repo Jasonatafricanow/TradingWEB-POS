@@ -1,4 +1,4 @@
-export interface SourceIdentityInput {
+interface SourceIdentityInput {
   dataSource: 'mock' | 'tradingweb';
   serverUrl: string;
   storeId?: string | null;
@@ -58,21 +58,21 @@ export function samePendingOrderSourceScope(
     && left.pricingVersion === right.pricingVersion;
 }
 
-export interface PosSourceScopeInput {
+interface PosSourceScopeInput {
   serverUrl: string;
   storeId?: string | null;
   operatorId?: string | null;
   deviceId?: string | null;
 }
 
-export interface NormalizedPosSourceScope {
+interface NormalizedPosSourceScope {
   serverUrl: string;
   storeId: string;
   operatorId: string;
   deviceId: string;
 }
 
-export interface ServerFinancialStateInput {
+interface ServerFinancialStateInput {
   open: boolean;
   accountingSource: 'local' | 'server';
   pendingCashMovement: unknown | null;

@@ -1,4 +1,4 @@
-export interface AppLifecycleSnapshot {
+interface AppLifecycleSnapshot {
   identity: string;
   canSyncPending: boolean;
 }

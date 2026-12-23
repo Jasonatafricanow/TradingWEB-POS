@@ -12,13 +12,13 @@ import {
   coerceSettingsDataSourcePatch,
 } from '@/api/dataSourcePolicy';
 
-export interface StoreInfo {
+interface StoreInfo {
   name: string;
   address: string;
   footer: string;
 }
 
-export interface PaymentMethodDef {
+interface PaymentMethodDef {
   method: string;
   label: string;
   enabled: boolean;
@@ -26,7 +26,7 @@ export interface PaymentMethodDef {
   custom?: boolean;
 }
 
-export const DEFAULT_PAYMENT_METHODS: PaymentMethodDef[] = [
+const DEFAULT_PAYMENT_METHODS: PaymentMethodDef[] = [
   { method: 'cash', label: '现金', enabled: true },
   { method: 'card', label: '银行卡', enabled: true },
   { method: 'wechat', label: '微信支付', enabled: true },
@@ -42,14 +42,14 @@ export interface ApprovalMatrix {
   exchange: boolean;
 }
 
-export const DEFAULT_APPROVALS: ApprovalMatrix = {
+const DEFAULT_APPROVALS: ApprovalMatrix = {
   discount: true,
   refund: true,
   stockAdjust: true,
   exchange: true,
 };
 
-export interface SettingsState {
+interface SettingsState {
   dataSource: 'mock' | 'tradingweb';
   serverUrl: string;
   /** TradingWEB 门店 UUID；所有 POS catalog/checkout 必须显式带上。 */
@@ -99,29 +99,27 @@ export interface SettingsState {
   setPromoRuleEnabled: (id: string, enabled: boolean) => void;
 }
 
-export function migrateSettingsState(persisted: any, version: number): SettingsState {
-  if (persisted && version < 2) {
-    if (persisted.managerApproval !== undefined && persisted.approvals === undefined) {
-      const on = !!persisted.managerApproval;
-      persisted.approvals = { discount: on, refund: on, stockAdjust: on, exchange: on };
+export function migrateSettingsState(persisted: unknown, version: number): SettingsState {
+  if (!persisted || typeof persisted !== 'object') return persisted as SettingsState;
+  const state = persisted as Record<string, unknown>;
+  if (version < 2) {
+    if (state.managerApproval !== undefined && state.approvals === undefined) {
+      const on = Boolean(state.managerApproval);
+      state.approvals = { discount: on, refund: on, stockAdjust: on, exchange: on };
     }
-    delete persisted.managerApproval;
+    delete state.managerApproval;
   }
-  if (persisted && version < 3 && typeof persisted.currentLocationId === 'number') {
-    persisted.currentLocationId =
-      persisted.currentLocationId === 1
-        ? 'mock-location-front'
-        : persisted.currentLocationId === 2
-          ? 'mock-location-warehouse'
-          : `mock-location-${persisted.currentLocationId}`;
+  if (version < 3 && typeof state.currentLocationId === 'number') {
+    const legacyLocations: Record<number, string> = { 1: 'mock-location-front', 2: 'mock-location-warehouse' };
+    state.currentLocationId = legacyLocations[state.currentLocationId] ?? `mock-location-${state.currentLocationId}`;
   }
-  if (persisted && version < 4) {
-    persisted.storeId = typeof persisted.storeId === 'string' && persisted.storeId ? persisted.storeId : null;
-    persisted.pricingVersion = typeof persisted.pricingVersion === 'string' && persisted.pricingVersion
-      ? persisted.pricingVersion
+  if (version < 4) {
+    state.storeId = typeof state.storeId === 'string' && state.storeId ? state.storeId : null;
+    state.pricingVersion = typeof state.pricingVersion === 'string' && state.pricingVersion
+      ? state.pricingVersion
       : null;
   }
-  return coercePersistedDataSource(persisted) as SettingsState;
+  return coercePersistedDataSource(state) as unknown as SettingsState;
 }
 
 export const partializeSettings = (state: SettingsState) => ({

@@ -74,11 +74,15 @@ export default function Hardware() {
       const ble = require('react-native-ble-plx');
       const manager = new ble.BleManager();
       const found = new Map<string, FoundDevice>();
-      manager.startDeviceScan(null, null, (error: any, device: any) => {
+      manager.startDeviceScan(null, null, (error: unknown, device: { id?: string; name?: string } | null) => {
         if (error) {
           setScanning(false);
-          Alert.alert('扫描失败', String(error?.message ?? error));
-          try { manager.destroy(); } catch {}
+          Alert.alert('扫描失败', errorMessage(error));
+          try {
+            manager.destroy();
+          } catch (cleanupErr) {
+            console.warn('[hardware] BLE manager destroy failed:', errorMessage(cleanupErr));
+          }
           return;
         }
         if (device?.id && device?.name) {
@@ -87,7 +91,12 @@ export default function Hardware() {
         }
       });
       setTimeout(() => {
-        try { manager.stopDeviceScan(); manager.destroy(); } catch {}
+        try {
+          manager.stopDeviceScan();
+          manager.destroy();
+        } catch (cleanupErr) {
+          console.warn('[hardware] BLE scan cleanup failed:', errorMessage(cleanupErr));
+        }
         setScanning(false);
       }, 6000);
     } catch {
