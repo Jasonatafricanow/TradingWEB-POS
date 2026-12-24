@@ -5,6 +5,8 @@
 ![Expo](https://img.shields.io/badge/Expo-SDK%2053-000020?logo=expo&logoColor=white)
 ![React Native](https://img.shields.io/badge/React%20Native-0.79-61DAFB?logo=react&logoColor=black)
 
+[LLM Reading Guide (`llms.txt`)](llms.txt)
+
 **The offline-resilient in-store register for [TradingWEB](https://github.com/Jasonatafricanow/TradingWEB) — keeps ringing up customers when store Wi-Fi drops, and guarantees a network retry never becomes a second order.**
 
 <p align="center">

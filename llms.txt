@@ -1,0 +1,59 @@
+# TradingWEB-POS
+
+> Offline-resilient React Native / Expo SDK 53 in-store POS register for TradingWEB — keeps ringing up sales when store Wi-Fi drops, guarantees idempotent retries, and replays offline sales as committed facts.
+
+Part of the `Jasonatafricanow` **Track 2: Operational Commerce** trio alongside [TradingWEB](https://github.com/Jasonatafricanow/TradingWEB) (server authority) and [ShopifyDataBridge](https://github.com/Jasonatafricanow/ShopifyDataBridge) (CSV migration sender). The till holds *pending intent* only; TradingWEB remains the single source of truth for orders, stock, pricing, and staff identity.
+**Explicit Non-Goals:** Not a standalone ERP, not payment-network certified, not a multi-store fleet manager, and CI bundling does not prove physical compatibility across arbitrary barcode scanners or thermal printers.
+
+## Core Invariants & Surfaces
+
+- **Idempotent checkout handoff**: Every checkout creates one `idempotency_key` (historically called `client_ref` in older docs) when checkout opens and reuses it across all retries; same key + same request hash returns the stored order, while a mutated body fails with `409 IDEMPOTENCY_KEY_REUSED`.
+- **Offline-fact replay (`origin: "offline_replay"`)**: Queued offline sales in [`src/stores/pending.ts`](https://github.com/Jasonatafricanow/TradingWEB-POS/blob/main/src/stores/pending.ts) (persisted schema v3) are frozen, HMAC-verified via [`syncIntegrityKey.ts`](https://github.com/Jasonatafricanow/TradingWEB-POS/blob/main/src/services/syncIntegrityKey.ts), and replayed with `origin: "offline_replay"` + `occurred_at` per [TradingWEB ADR-0001](https://github.com/Jasonatafricanow/TradingWEB/blob/main/docs/adr/ADR-0001-offline-sale-is-a-fact.md). **Always upgrade the TradingWEB server before POS tills.**
+- **Pending queue state machine & error classification**:
+  - States in `pending.ts`: `pending → syncing → synced`, `blocked` (integrity failure or re-login required), and `needs_reconcile` (server refused a sale that already happened).
+  - `classifyReplayError` in [`sync.ts`](https://github.com/Jasonatafricanow/TradingWEB-POS/blob/main/src/services/sync.ts): `401` → reauth, `OPERATOR_MISMATCH` → wait for that cashier, retryable errors → retry, and other non-retryable 4xx → `needs_reconcile` (skipped by sync-all; requires human Retry or manager-approved delete).
+  - Old-server compatibility: on `400 CHECKOUT_REQUEST_INVALID` ("Unrecognized key"), the till retries once without `origin`/`occurred_at`.
+- **Atomic returns, PIN approvals & shift cash audit**:
+  - Validated returns and replacement exchanges with distinct identities, plus scoped `X-POS-Operator-Session` + `X-POS-Device-ID` auth ([`operatorSession.ts`](https://github.com/Jasonatafricanow/TradingWEB-POS/blob/main/src/services/operatorSession.ts)) and single-use manager PIN approval tokens.
+  - Shift cash movement tracking ([`src/stores/shift.ts`](https://github.com/Jasonatafricanow/TradingWEB-POS/blob/main/src/stores/shift.ts)) and hash-chained local audit log ([`src/stores/audit.ts`](https://github.com/Jasonatafricanow/TradingWEB-POS/blob/main/src/stores/audit.ts)).
+- **Client security & store/origin isolation**: [`src/api/client.ts`](https://github.com/Jasonatafricanow/TradingWEB-POS/blob/main/src/api/client.ts) enforces HTTPS outside dev localhost/emulator and binds tokens/operator sessions to active origin; tokens and sync HMAC keys live exclusively in `expo-secure-store` (never `AsyncStorage`); store/origin scopes isolate via [`sourceIdentity.ts`](https://github.com/Jasonatafricanow/TradingWEB-POS/blob/main/src/services/sourceIdentity.ts).
+- **Hardware adapters & build-time bundle gate**: Camera, HID, BLE scanners (`src/hardware/scanner/`) and ESC/POS, BLE, TCP, system printers (`src/hardware/printer/`) stay decoupled from checkout screens (`app/checkout.tsx`, `app/pending.tsx`, `app/shift.tsx`, `app/settings/hardware.tsx`). `EXPO_PUBLIC_ENABLE_MOCK` ([`dataSourcePolicy.ts`](https://github.com/Jasonatafricanow/TradingWEB-POS/blob/main/src/api/dataSourcePolicy.ts)) gates mock mode at build time; production Android bundles must pass [`verify-android-bundle.mjs`](https://github.com/Jasonatafricanow/TradingWEB-POS/blob/main/scripts/verify-android-bundle.mjs) (0 leaked mock markers and `<= 4,000,000` bytes).
+
+## Reading Guide (Start Here by Question)
+
+- Want the module dependency map, server contract, and past bugs? → Read [ARCHITECTURE.md](https://github.com/Jasonatafricanow/TradingWEB-POS/blob/main/ARCHITECTURE.md).
+- Want offline sync semantics, rollout order, and local security boundaries? → Read [docs/OFFLINE_SYNC_AND_BOUNDARIES.md](https://github.com/Jasonatafricanow/TradingWEB-POS/blob/main/docs/OFFLINE_SYNC_AND_BOUNDARIES.md).
+- Want the exact `pos-v1` HTTP request/response contract with TradingWEB? → Read [docs/BACKEND_API.md](https://github.com/Jasonatafricanow/TradingWEB-POS/blob/main/docs/BACKEND_API.md) and [src/api/contracts/pos.ts](https://github.com/Jasonatafricanow/TradingWEB-POS/blob/main/src/api/contracts/pos.ts).
+- Want to modify offline queue states, replay classification, or HMAC integrity? → Inspect [src/stores/pending.ts](https://github.com/Jasonatafricanow/TradingWEB-POS/blob/main/src/stores/pending.ts), [src/services/sync.ts](https://github.com/Jasonatafricanow/TradingWEB-POS/blob/main/src/services/sync.ts), and [src/api/adapters/tradingweb.ts](https://github.com/Jasonatafricanow/TradingWEB-POS/blob/main/src/api/adapters/tradingweb.ts).
+- Want checkout UI, shift/audit stores, or PIN approval flows? → Inspect [app/checkout.tsx](https://github.com/Jasonatafricanow/TradingWEB-POS/blob/main/app/checkout.tsx), [app/pending.tsx](https://github.com/Jasonatafricanow/TradingWEB-POS/blob/main/app/pending.tsx), [src/stores/shift.ts](https://github.com/Jasonatafricanow/TradingWEB-POS/blob/main/src/stores/shift.ts), and [src/stores/audit.ts](https://github.com/Jasonatafricanow/TradingWEB-POS/blob/main/src/stores/audit.ts).
+- Want scanner or thermal receipt printer integration details? → Inspect [src/hardware/scanner/ScannerHub.ts](https://github.com/Jasonatafricanow/TradingWEB-POS/blob/main/src/hardware/scanner/ScannerHub.ts), [src/hardware/printer/PrinterManager.ts](https://github.com/Jasonatafricanow/TradingWEB-POS/blob/main/src/hardware/printer/PrinterManager.ts), and [docs/设备兼容矩阵.md](https://github.com/Jasonatafricanow/TradingWEB-POS/blob/main/docs/%E8%AE%BE%E5%A4%87%E5%85%BC%E5%AE%B9%E7%9F%A9%E9%98%B5.md).
+- **Authority Order**: Source (`src/api/contracts/pos.ts`, `src/stores/`, `src/services/`) & CI tests > `AGENTS.md` > `ARCHITECTURE.md` & `docs/BACKEND_API.md` > `README.md` / `DEVELOPMENT.md`.
+- **Do-Not-Confuse**: Wire field is `idempotency_key` (older prose says `client_ref`); local PIN hashing is an application control, not server-grade credential storage; `npm run i18n:check` diffs against baseline commit `8866d98` (requires full git history or fetching that commit in shallow clones); `api/`, `stores/`, and `services/` currently cross-import—avoid adding new cycles.
+
+## Quickstart & Verification
+
+```bash
+npm ci
+npx expo start                                    # Select "Demo mode" on login screen (zero backend)
+npm run typecheck && npm run lint && npm run lint:baseline && npm run knip:check
+npm run i18n:check && npm test                    # Runs Vitest unit tests + Jest Native suite
+npm run bundle:android                            # Builds Android bundle + verifies <=4MB & 0 mock leaks
+```
+
+## Documentation
+
+- [README.md](https://github.com/Jasonatafricanow/TradingWEB-POS/blob/main/README.md): Overview, demo quickstart, and capabilities table.
+- [AGENTS.md](https://github.com/Jasonatafricanow/TradingWEB-POS/blob/main/AGENTS.md): Build-time mock isolation, untrusted boundaries, and testing/density rules.
+- [ARCHITECTURE.md](https://github.com/Jasonatafricanow/TradingWEB-POS/blob/main/ARCHITECTURE.md): One-page module map, wire contracts, and recorded pitfalls.
+- [docs/OFFLINE_SYNC_AND_BOUNDARIES.md](https://github.com/Jasonatafricanow/TradingWEB-POS/blob/main/docs/OFFLINE_SYNC_AND_BOUNDARIES.md): Offline replay semantics, server-first upgrade ordering, and non-claims.
+- [docs/BACKEND_API.md](https://github.com/Jasonatafricanow/TradingWEB-POS/blob/main/docs/BACKEND_API.md): Complete `pos-v1` TradingWEB backend API specification (Chinese).
+- [docs/设备兼容矩阵.md](https://github.com/Jasonatafricanow/TradingWEB-POS/blob/main/docs/%E8%AE%BE%E5%A4%87%E5%85%BC%E5%AE%B9%E7%9F%A9%E9%98%B5.md): Hardware scanner and receipt printer compatibility matrix.
+
+## Optional
+
+- [DEVELOPMENT.md](https://github.com/Jasonatafricanow/TradingWEB-POS/blob/main/DEVELOPMENT.md): Architecture intent and verification notes.
+- [docs/项目总览.md](https://github.com/Jasonatafricanow/TradingWEB-POS/blob/main/docs/%E9%A1%B9%E7%9B%AE%E6%80%BB%E8%A7%88.md): Chinese project overview.
+- [docs/单店试点验收清单.md](https://github.com/Jasonatafricanow/TradingWEB-POS/blob/main/docs/%E5%8D%95%E5%BA%97%E8%AF%95%E7%82%B9%E9%AA%8C%E6%94%B6%E6%B8%85%E5%8D%95.md): Single-store pilot acceptance checklist.
+- [docs/performance/2026-08-09-low-end-android-results.md](https://github.com/Jasonatafricanow/TradingWEB-POS/blob/main/docs/performance/2026-08-09-low-end-android-results.md): Low-end Android runtime benchmark results.
+- [docs/performance/android-runtime-method.md](https://github.com/Jasonatafricanow/TradingWEB-POS/blob/main/docs/performance/android-runtime-method.md): Android runtime profiling methodology.
+- [Portfolio Master Guide (Jasonatafricanow)](https://github.com/Jasonatafricanow/Jasonatafricanow/blob/main/llms.txt): Cross-repo map of the full `Jasonatafricanow` engineering portfolio.
