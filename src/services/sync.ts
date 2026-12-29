@@ -182,6 +182,9 @@ export async function syncPendingOrder(order: PendingOrder, source: PosDataSourc
 
   const resolved = await resolveIntegrity(order);
   if (!resolved.ok || !resolved.sourceScope) {
+    if (order.legacyPreV4 === true) {
+      return { ...order, status: 'needs_reconcile' };
+    }
     return { ...order, status: 'blocked', lastError: syncErrorSnapshot(integrityError()) };
   }
 

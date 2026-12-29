@@ -31,6 +31,8 @@ export interface PendingOrder {
   requestHash: string;
   /** Immutable origin scope captured at offline sale time and covered by the keyed HMAC. */
   sourceScope: Readonly<PendingOrderSourceScope> | null;
+  /** True when migrated from pre-v4 storage before keyed HMAC v2 + sourceScope existed. */
+  legacyPreV4?: boolean;
   request: Readonly<CreateOrderInput>;
   status: PendingStatus;
   createdAt: string;
@@ -143,10 +145,17 @@ export function migratePendingState(persisted: unknown, version: number): Pendin
     });
   }
   if (version < 4 && Array.isArray(state.items)) {
-    state.items = (state.items as PendingOrder[]).map((item) => ({
-      ...item,
-      sourceScope: normalizePendingOrderSourceScope(item.sourceScope),
-    }));
+    state.items = (state.items as PendingOrder[]).map((item) => {
+      const sourceScope = normalizePendingOrderSourceScope(item.sourceScope);
+      const isIntegrityOrScopeBlock =
+        item.lastError?.code === 'PENDING_REQUEST_INTEGRITY'
+        || item.lastError?.code === 'PENDING_SCOPE_MISMATCH';
+      return {
+        ...item,
+        sourceScope,
+        ...(!sourceScope && !isIntegrityOrScopeBlock ? { legacyPreV4: true } : {}),
+      };
+    });
   }
   return state as unknown as PendingState;
 }
@@ -245,7 +254,15 @@ export const usePending = create<PendingState>()(
         if (get().syncing) return { ok: 0, fail: 0 };
         const item = get().items.find((current) => current.id === id);
         // needs_reconcile is retried only from here (a person pressed retry), never by syncAll.
-        if (!item || item.status === 'blocked' || item.status === 'synced') return { ok: 0, fail: 0 };
+        // Pre-v4 legacy unscoped sales cannot be re-signed automatically and require back-office reconciliation.
+        if (
+          !item
+          || item.status === 'blocked'
+          || item.status === 'synced'
+          || (item.status === 'needs_reconcile' && item.legacyPreV4)
+        ) {
+          return { ok: 0, fail: 0 };
+        }
 
         set({ syncing: true });
         try {

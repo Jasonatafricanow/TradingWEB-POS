@@ -30,6 +30,7 @@ export const enSales = {
   'pending.conflict': 'Server conflict: order {orderNumber} was not confirmed. Verify it on the server.',
   'pending.error_safe': 'Sync could not be completed. Try again.',
   'pending.needs_reconcile': 'This sale already happened but the server refused it. It stays here and is never retried or deleted on its own. You can press Retry now; if the price changed meanwhile, retrying will not help: enter the sale in the back office, then delete it here with manager approval.',
+  'pending.legacy_needs_reconcile': 'This offline sale was recorded before the v4 signed-scope upgrade and cannot be replayed automatically. Verify or enter it in the TradingWEB back office, then delete it here with manager approval.',
   'pending.retry_now': 'Retry now',
   'pending.syncing': 'Syncing…',
   'pending.reauthenticate': 'Sign in again',

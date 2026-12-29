@@ -32,6 +32,7 @@ export const zhSales = {
   'pending.conflict': '服务器冲突：订单 {orderNumber} 未被确认，请先核对服务器订单。',
   'pending.error_safe': '同步未能完成，请重试。',
   'pending.needs_reconcile': '这笔销售已经完成，但服务器拒收了。它会一直保留，不会自动重试或删除。可以点「立即重试」；如果原因是期间改过价，重试不会成功，请在后台补录这笔销售后，再经店长审批删除。',
+  'pending.legacy_needs_reconcile': '这笔离线销售记录于 v4 源范围签名升级之前，出于防篡改安全限制不会自动重放。请在 TradingWEB 后台核对或补录后，经店长审批删除。',
   'pending.retry_now': '立即重试',
   'pending.syncing': '正在同步…',
   'pending.reauthenticate': '重新登录',

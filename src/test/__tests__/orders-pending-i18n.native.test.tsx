@@ -178,4 +178,30 @@ describe('orders and pending localized presentation', () => {
     expect(usePending.getState().items).toBe(queueBeforeLocaleChange);
     expect(usePending.getState().items[0]).toEqual(pendingOrder);
   });
+
+  it('shows preserved conflict context and back-office reconciliation guidance without Retry for legacy pre-v4 entries', async () => {
+    usePending.setState({
+      items: [{
+        ...pendingOrder,
+        sourceScope: null,
+        legacyPreV4: true,
+        status: 'needs_reconcile',
+      }],
+      syncing: false,
+    });
+    const view = await renderWithI18n(<Pending />);
+
+    await waitFor(() =>
+      expect(
+        view.getByText(
+          'Server conflict: order idem-42 was not confirmed. Verify it on the server.',
+        ),
+      ).toBeTruthy(),
+    );
+    expect(
+      view.getByText(/recorded before the v4 signed-scope upgrade/i),
+    ).toBeTruthy();
+    expect(view.queryByText('Retry now')).toBeNull();
+    expect(view.getByText('Delete (abandon upload)')).toBeTruthy();
+  });
 });

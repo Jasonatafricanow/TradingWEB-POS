@@ -245,6 +245,63 @@ describe('pending store v3/v4 migration', () => {
       idempotencyKey: 'legacy-1',
       status: 'pending',
       sourceScope: null,
+      legacyPreV4: true,
     });
+  });
+
+  it('parks migrated v2/v3 legacy offline sales in needs_reconcile on sync without re-signing fnv1a- or overwriting lastError', async () => {
+    const v2Oversold = {
+      id: 'v2-oversold',
+      idempotencyKey: 'v2-oversold',
+      requestHash: 'fnv1a-deadbeef',
+      request: { ...input(), clientRef: 'v2-oversold' },
+      status: 'blocked',
+      createdAt: '2026-12-05T00:00:00Z',
+      firstError: snapshot(409, 'INSUFFICIENT_INVENTORY'),
+      lastError: snapshot(409, 'INSUFFICIENT_INVENTORY'),
+      attempts: 1,
+      lastAttemptAt: null,
+      serverOrderId: null,
+    };
+    const v3QueuedOffline = {
+      id: 'v3-offline',
+      idempotencyKey: 'v3-offline',
+      requestHash: 'fnv1a-cafebabe',
+      request: { ...input(), clientRef: 'v3-offline' },
+      status: 'pending',
+      createdAt: '2026-12-20T00:00:00Z',
+      firstError: snapshot(0, 'NETWORK'),
+      lastError: snapshot(0, 'NETWORK'),
+      attempts: 0,
+      lastAttemptAt: null,
+      serverOrderId: null,
+    };
+
+    const fromV2 = migratePendingState({ items: [v2Oversold] }, 2);
+    const fromV3 = migratePendingState({ items: [v3QueuedOffline] }, 3);
+    usePending.setState({ items: [...fromV2.items, ...fromV3.items], syncing: false });
+
+    const res = await usePending.getState().syncAll();
+    expect(res).toEqual({ ok: 0, fail: 2 });
+    // Security invariant (dc91f6e): never silently re-sign or replay unkeyed/unscoped pre-v4 entries
+    expect(source.createOrder).not.toHaveBeenCalled();
+
+    const [parkedV2, parkedV3] = usePending.getState().items;
+    expect(parkedV2).toMatchObject({
+      id: 'v2-oversold',
+      status: 'needs_reconcile',
+      legacyPreV4: true,
+      lastError: { status: 409, code: 'INSUFFICIENT_INVENTORY' },
+    });
+    expect(parkedV3).toMatchObject({
+      id: 'v3-offline',
+      status: 'needs_reconcile',
+      legacyPreV4: true,
+      lastError: { status: 0, code: 'NETWORK' },
+    });
+
+    // Manual syncOne on a legacyPreV4 needs_reconcile entry remains a safe no-op
+    await expect(usePending.getState().syncOne('v2-oversold')).resolves.toEqual({ ok: 0, fail: 0 });
+    expect(source.createOrder).not.toHaveBeenCalled();
   });
 });

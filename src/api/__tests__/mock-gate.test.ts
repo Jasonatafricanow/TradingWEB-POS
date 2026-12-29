@@ -96,6 +96,43 @@ describe('build-time MockDataSource gate', () => {
         stdio: 'pipe',
       });
       expect(cleanOutput).toContain('[bundle-check] PASS');
+
+      // When EXPO_PUBLIC_ENABLE_MOCK=true, mock markers are permitted, but missing files and bundle size ceilings still fail closed
+      const mockEnv = { ...env, EXPO_PUBLIC_ENABLE_MOCK: 'true' };
+      const mockPassOutput = execFileSync(process.execPath, [BUNDLE_CHECK_SCRIPT, dirtyBundle], {
+        env: mockEnv,
+        encoding: 'utf8',
+        stdio: 'pipe',
+      });
+      expect(mockPassOutput).toContain('[bundle-check] PASS (EXPO_PUBLIC_ENABLE_MOCK=true)');
+
+      let missingMockExit = 0;
+      try {
+        execFileSync(process.execPath, [BUNDLE_CHECK_SCRIPT, join(dir, 'nonexistent.bundle')], {
+          env: mockEnv,
+          encoding: 'utf8',
+          stdio: 'pipe',
+        });
+      } catch (error) {
+        missingMockExit = (error as { status?: number }).status ?? 1;
+      }
+      expect(missingMockExit).toBe(1);
+
+      let oversizedMockExit = 0;
+      let oversizedMockStderr = '';
+      try {
+        execFileSync(process.execPath, [BUNDLE_CHECK_SCRIPT, dirtyBundle], {
+          env: { ...mockEnv, POS_MAX_ANDROID_BUNDLE_BYTES: '10' },
+          encoding: 'utf8',
+          stdio: 'pipe',
+        });
+      } catch (error) {
+        const err = error as { status?: number; stderr?: string };
+        oversizedMockExit = err.status ?? 1;
+        oversizedMockStderr = String(err.stderr ?? '');
+      }
+      expect(oversizedMockExit).toBe(1);
+      expect(oversizedMockStderr).toContain('exceeds ceiling');
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

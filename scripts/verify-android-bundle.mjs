@@ -30,11 +30,6 @@ function runCli() {
   const bundlePath = resolve(process.cwd(), bundleArg);
   const maxBytes = Number(process.env.POS_MAX_ANDROID_BUNDLE_BYTES ?? DEFAULT_MAX_ANDROID_BUNDLE_BYTES);
 
-  if (process.env.EXPO_PUBLIC_ENABLE_MOCK === 'true') {
-    console.log(`[bundle-check] EXPO_PUBLIC_ENABLE_MOCK=true — skipping mock exclusion check for ${bundleArg}.`);
-    return;
-  }
-
   if (!existsSync(bundlePath)) {
     console.error(`[bundle-check] FAIL: Android bundle not found at ${bundlePath}`);
     process.exit(1);
@@ -42,17 +37,25 @@ function runCli() {
 
   const bundleSource = readFileSync(bundlePath, 'utf8');
   const bundleBytes = Buffer.byteLength(bundleSource, 'utf8');
-  const found = findForbiddenMockMarkers(bundleSource);
-  if (found.length > 0) {
-    console.error(
-      `[bundle-check] FAIL: production Android bundle (${bundleArg}) leaked MockDataSource / demo markers: ${found.join(', ')}`,
-    );
-    process.exit(1);
-  }
 
   if (!checkBundleSizeLimit(bundleBytes, maxBytes)) {
     console.error(
       `[bundle-check] FAIL: Android bundle (${bundleArg}) size ${bundleBytes} bytes exceeds ceiling ${maxBytes} bytes`,
+    );
+    process.exit(1);
+  }
+
+  if (process.env.EXPO_PUBLIC_ENABLE_MOCK === 'true') {
+    console.log(
+      `[bundle-check] PASS (EXPO_PUBLIC_ENABLE_MOCK=true): skipped mock exclusion check for ${bundleArg} (${bundleBytes}/${maxBytes} bytes)`,
+    );
+    return;
+  }
+
+  const found = findForbiddenMockMarkers(bundleSource);
+  if (found.length > 0) {
+    console.error(
+      `[bundle-check] FAIL: production Android bundle (${bundleArg}) leaked MockDataSource / demo markers: ${found.join(', ')}`,
     );
     process.exit(1);
   }

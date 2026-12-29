@@ -104,9 +104,11 @@ export default function Pending() {
               {pendingErrorMessage(locale, item.lastError, item.idempotencyKey)}
             </Text>
             {item.status === 'needs_reconcile' && (
-              <Text style={{ color: colors.warn, fontSize: font.xs, marginTop: 4 }}>{t('pending.needs_reconcile')}</Text>
+              <Text style={{ color: colors.warn, fontSize: font.xs, marginTop: 4 }}>
+                {t(item.legacyPreV4 ? 'pending.legacy_needs_reconcile' : 'pending.needs_reconcile')}
+              </Text>
             )}
-            {(item.status === 'pending' || item.status === 'needs_reconcile') && <Btn title={t('pending.retry_now')} size="sm" style={{ marginTop: 8 }} disabled={busy || pending.syncing} onPress={() => void syncOne(item.id)} />}
+            {(item.status === 'pending' || (item.status === 'needs_reconcile' && !item.legacyPreV4)) && <Btn title={t('pending.retry_now')} size="sm" style={{ marginTop: 8 }} disabled={busy || pending.syncing} onPress={() => void syncOne(item.id)} />}
             {item.status === 'syncing' && <Text style={{ color: colors.sub, fontSize: font.xs, marginTop: 8 }}>{t('pending.syncing')}</Text>}
             {item.status === 'blocked' && item.lastError.status === 401 && (
               <Btn title={t('pending.reauthenticate')} size="sm" style={{ marginTop: 8 }} disabled={busy} onPress={() => void reauthenticate(item.id)} />
