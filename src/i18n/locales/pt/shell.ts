@@ -191,6 +191,7 @@ export const ptShell = {
   'errors.STAFF_NOT_FOUND': 'O funcionário não foi encontrado ou está indisponível.',
   'errors.PIN_INVALID': 'O PIN é inválido.',
   'errors.PIN_LOCKED': 'As tentativas de PIN estão temporariamente bloqueadas.',
+  'errors.CUSTOMER_EMAIL_EXISTS': 'Já existe um cliente com este e-mail.',
   'errors.INTERNAL_ERROR': 'O servidor não concluiu a solicitação. Tente novamente.',
   'manager.title': 'Aprovação do gerente · {action}',
   'manager.unsupported_title': 'Esta aprovação não é compatível com o TradingWEB',

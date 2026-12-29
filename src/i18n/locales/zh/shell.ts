@@ -191,6 +191,7 @@ export const zhShell = {
   'errors.STAFF_NOT_FOUND': '未找到员工或员工不可用。',
   'errors.PIN_INVALID': 'PIN 无效。',
   'errors.PIN_LOCKED': 'PIN 尝试已暂时锁定。',
+  'errors.CUSTOMER_EMAIL_EXISTS': '该客户邮箱已存在，请更换邮箱或直接选择已有客户。',
   'errors.INTERNAL_ERROR': '服务器未能完成请求，请重试。',
   'manager.title': '店长审批 · {action}',
   'manager.unsupported_title': 'TradingWEB 尚未支持此审批操作',

@@ -292,12 +292,14 @@ export class TradingWebDataSource implements PosDataSource {
   }
 
   private mapCustomer(raw: Raw): Customer {
+    const customerId = idOf(raw.id ?? raw.user_id);
+    const rawOrdersCount = raw.orders_count ?? raw.ordersCount ?? raw.total_orders;
     return {
-      id: idOf(raw.id),
-      name: String(raw.name ?? raw.email ?? `客户#${raw.id}`),
+      id: customerId,
+      name: String(raw.name ?? raw.email ?? `客户#${customerId}`),
       email: raw.email ?? null,
       phone: raw.phone ?? null,
-      ordersCount: raw.orders_count ?? raw.ordersCount,
+      ordersCount: rawOrdersCount === undefined || rawOrdersCount === null ? undefined : Number(rawOrdersCount),
     };
   }
 
@@ -427,8 +429,9 @@ export class TradingWebDataSource implements PosDataSource {
     const productId = responseUuid(raw.product_id, 'product_id', raw);
     const variantId = responseNullableUuid(raw.variant_id, 'variant_id', raw);
     const delta = responseInteger(raw.delta, 'delta', raw);
-    const beforeStock = responseInteger(raw.before_stock, 'before_stock', raw, { nonNegative: true });
-    const afterStock = responseInteger(raw.after_stock, 'after_stock', raw, { nonNegative: true });
+    // ADR-0001 oversold offline sales can drive stock negative and be reconciled upward in steps.
+    const beforeStock = responseInteger(raw.before_stock, 'before_stock', raw);
+    const afterStock = responseInteger(raw.after_stock, 'after_stock', raw);
     const reason = responseString(raw.reason, 'reason', raw);
     const note = responseNullableString(raw.note, 'note', raw);
     responseUuid(raw.id, 'id', raw);
@@ -739,7 +742,7 @@ export class TradingWebDataSource implements PosDataSource {
     const q = (query ?? '').trim();
     try {
       const r = await this.http.get(
-        `/api/customers?limit=50${q ? `&search=${encodeURIComponent(q)}` : ''}`
+        `/api/admin/pos/customers?limit=50${q ? `&search=${encodeURIComponent(q)}` : ''}`
       );
       return asArray(r).map((x) => this.mapCustomer(x));
     } catch (e) {
@@ -749,7 +752,7 @@ export class TradingWebDataSource implements PosDataSource {
   }
 
   async createCustomer(input: { name: string; email?: string; phone?: string }) {
-    const r = await this.http.post('/api/customers', {
+    const r = await this.http.post('/api/admin/pos/customers', {
       name: input.name,
       email: input.email || null,
       phone: input.phone || null,
