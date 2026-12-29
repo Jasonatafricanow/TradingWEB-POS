@@ -151,7 +151,9 @@ export default function Checkout() {
         return;
       }
       if (fulfillment === 'pickup' && fWhen.trim()) {
-        const pickupAt = Date.parse(fWhen.trim());
+        const trimmedWhen = fWhen.trim();
+        const isoWithOffset = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:\d{2})$/;
+        const pickupAt = isoWithOffset.test(trimmedWhen) ? Date.parse(trimmedWhen) : Number.NaN;
         if (Number.isNaN(pickupAt)) {
           Alert.alert('提示', '预计取货时间需使用 ISO 8601 格式，例如 2026-07-22T10:00:00+02:00');
           return;

@@ -173,6 +173,34 @@ describe('TradingWebDataSource Task 11 POS contracts', () => {
     expect(globalThis.fetch).not.toHaveBeenCalled();
   });
 
+  it('accepts upward reconciliation of negative stock left by ADR-0001 offline replay', async () => {
+    vi.mocked(globalThis.fetch)
+      .mockResolvedValueOnce(okJson({ data: adjustmentDto({ delta: 5, before_stock: -1, after_stock: 4, reason: 'count', note: 'Recount' }) }))
+      .mockResolvedValueOnce(okJson({ data: adjustmentDto({ delta: 2, before_stock: -5, after_stock: -3, reason: 'count', note: 'Partial recount' }) }));
+
+    await expect(makeSource().adjustStock({
+      clientRef: 'adjust-neg-1',
+      productId: IDS.product,
+      variantId: IDS.variant,
+      locationId: LOCATION_A,
+      delta: 5,
+      reason: 'count',
+      note: 'Recount',
+      approvalToken: 'approval-token',
+    })).resolves.toBeUndefined();
+
+    await expect(makeSource().adjustStock({
+      clientRef: 'adjust-neg-2',
+      productId: IDS.product,
+      variantId: IDS.variant,
+      locationId: LOCATION_A,
+      delta: 2,
+      reason: 'count',
+      note: 'Partial recount',
+      approvalToken: 'approval-token',
+    })).resolves.toBeUndefined();
+  });
+
   it.each([
     ['operator', { operator_id: LOCATION_B }],
     ['delta', { delta: -1 }],

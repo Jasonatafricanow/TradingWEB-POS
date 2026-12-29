@@ -620,4 +620,23 @@ describe('TradingWebDataSource UUID mapping', () => {
 
     await expect(makeSource().fetchProducts()).rejects.toThrow('offline');
   });
+
+  it('uses scoped /api/admin/pos/customers for customer search and creation', async () => {
+    vi.mocked(globalThis.fetch)
+      .mockResolvedValueOnce(okJson({ data: [{ user_id: IDS.customer, name: 'Alice', email: 'alice@example.test', phone: '+1555', total_orders: 3 }] }))
+      .mockResolvedValueOnce(okJson({ data: { id: IDS.customer, name: 'Bob', email: null, phone: '+1666', orders_count: 0 } }));
+
+    const source = makeSource();
+    const list = await source.fetchCustomers('Alice');
+    const created = await source.createCustomer({ name: 'Bob', phone: '+1666' });
+
+    expect(vi.mocked(globalThis.fetch).mock.calls[0][0]).toBe(
+      'https://example.test/api/admin/pos/customers?limit=50&search=Alice',
+    );
+    expect(vi.mocked(globalThis.fetch).mock.calls[1][0]).toBe(
+      'https://example.test/api/admin/pos/customers',
+    );
+    expect(list[0]).toMatchObject({ id: IDS.customer, name: 'Alice', ordersCount: 3 });
+    expect(created).toMatchObject({ id: IDS.customer, name: 'Bob', email: null, phone: '+1666' });
+  });
 });

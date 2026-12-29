@@ -41,8 +41,8 @@
 }
 ```
 
-### 3. `GET /api/customers?limit=50&search=<q>` / `POST /api/customers`
-POST 请求：`{ name, email|null, phone|null }`。端点不存在（404）时 POS 客户功能自动隐藏数据（返回空列表），不报错。
+### 3. `GET /api/admin/pos/customers?limit=50&search=<q>` / `POST /api/admin/pos/customers`
+POST 请求：`{ name, email|null, phone|null }`（需要 Bearer JWT 与 `X-POS-Operator-Session` / `X-POS-Device-ID`）。端点不存在（404）时 POS 客户列表自动返回空数组。
 
 ### 4. 旧 `/api/orders` 读取契约（POS 已停止使用）
 订单字段映射（POS 做了宽容解析）：`number|order_number`、`created_at`、`total`、`subtotal`、

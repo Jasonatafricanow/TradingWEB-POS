@@ -189,6 +189,7 @@ export const enShell = {
   'errors.STAFF_NOT_FOUND': 'The staff member was not found or is unavailable.',
   'errors.PIN_INVALID': 'The PIN is invalid.',
   'errors.PIN_LOCKED': 'PIN attempts are temporarily locked.',
+  'errors.CUSTOMER_EMAIL_EXISTS': 'A customer with this email already exists.',
   'errors.INTERNAL_ERROR': 'The server could not complete the request. Try again.',
   'manager.title': 'Manager approval · {action}',
   'manager.unsupported_title': 'This approval action is not supported by TradingWEB',

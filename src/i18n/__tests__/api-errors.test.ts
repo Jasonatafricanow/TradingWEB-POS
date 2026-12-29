@@ -26,9 +26,14 @@ describe('TradingWEB error-code consumer snapshot', () => {
       'ORDER_QUERY_INVALID',
       'PICKUP_TRANSITION_INVALID',
       'REPORT_FORBIDDEN',
+      'CUSTOMER_REQUEST_INVALID',
+      'CUSTOMER_EMAIL_EXISTS',
     ]));
     expect(translateApiErrorCode('STORE_ID_REQUIRED', 'en')).not.toBe(
       translateApiErrorCode('UNEXPECTED_ERROR', 'en'),
+    );
+    expect(translateApiErrorCode('CUSTOMER_EMAIL_EXISTS', 'en')).toBe(
+      'A customer with this email already exists.',
     );
   });
 
